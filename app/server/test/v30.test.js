@@ -112,3 +112,72 @@ test('load test from a laptop: the downloaded script runs against the server and
   assert.equal(db.prepare("SELECT COUNT(*) c FROM users WHERE email LIKE '%@loadtest.invalid'").get().c, 0, 'temporary accounts removed');
   const again = await fetch(`${base}/api/lt/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: mk.body.script.match(/"key": ?"([^"]+)"/)[1] }) }); assert.equal(again.status, 401, 'the key stops working once the test is over');
 });
+
+// ---- v34: daily brief ----
+import { DatabaseSync } from 'node:sqlite';
+import { buildDaily, dailyRunner, tipOf, TIPS } from '../lib/digest.js';
+test('daily brief has a greeting, a streak line and a tip', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE attempts(id INTEGER PRIMARY KEY,user_id INT,started_at INT,status TEXT,submitted_at INT,result TEXT); CREATE TABLE assignments(id INTEGER PRIMARY KEY,batch_id INT,title TEXT,due_at INT,archived INT); CREATE TABLE batch_members(batch_id INT,user_id INT); INSERT INTO users VALUES(1,'Asha Rao');");
+  const t = Date.now();
+  const m = buildDaily(db, 1, t);
+  assert.match(m.body, /^Good morning, Asha\./);
+  assert.match(m.body, /new streak/);
+  assert.ok(m.body.includes(`Tip: ${tipOf(t)}`));
+  assert.ok(TIPS.length >= 30);
+  db.prepare('INSERT INTO batch_members VALUES(1,1)').run(); db.prepare('INSERT INTO assignments VALUES(1,1,?,?,0)').run('Algebra set', t + 3600000);
+  assert.match(buildDaily(db, 1, t).body, /Due soon: Algebra set/);
+});
+test('daily runner stays quiet when switched off', async () => {
+  const run = dailyRunner({ db: null, notifier: null });
+  assert.equal(await run({ cfg: { daily: { enabled: false } }, t: Date.now() }), null);
+});
+
+// ---- v35: feature switches ----
+import { controlsOf, cleanControls, featureOnFor, featuresFor, FEATURES } from '../lib/controls.js';
+test('feature switch: off, on for everyone, or only for chosen batches', () => {
+  const mk = (o) => controlsOf({ get: () => o });
+  assert.equal(featureOnFor(mk({}), 'practice', []), true);
+  assert.equal(featureOnFor(mk({ features: { practice: false } }), 'practice', [1]), false);
+  const some = mk({ featureBatches: { practice: [3, 7] } });
+  assert.equal(featureOnFor(some, 'practice', [7]), true);
+  assert.equal(featureOnFor(some, 'practice', [4]), false);
+  assert.equal(featureOnFor(some, 'practice', []), false);
+  assert.equal(featuresFor(some, [3]).practice, true); assert.equal(featuresFor(some, [3]).notebook, true);
+  assert.ok('certificates' in FEATURES);
+});
+test('feature batches are cleaned and empty lists dropped', () => {
+  const c = cleanControls({ featureBatches: { practice: ['3', 3, 'x', -1], notebook: [], bogus: [1] } });
+  assert.deepEqual(c.featureBatches, { practice: [3] });
+});
+
+// ---- v36: custom roles ----
+import { cleanRoles } from '../lib/perms.js';
+test('custom roles: named, de-duplicated, content always on, built-in names refused', () => {
+  const r = cleanRoles([{ label: ' Finance ', perms: ['data', 'bogus'] }, { label: 'Finance', perms: ['students'] }, { key: 'r_old', label: 'Old', perms: [] }].slice(0, 1).concat([{ key: 'r_old', label: 'Old', perms: [] }]));
+  assert.equal(r[0].label, 'Finance'); assert.equal(r[0].key, 'r_finance'); assert.deepEqual(r[0].perms, ['content', 'data']);
+  assert.equal(r[1].key, 'r_old'); assert.deepEqual(r[1].perms, ['content']);
+  assert.throws(() => cleanRoles([{ label: 'Analyst', perms: [] }]), /already a role/);
+  assert.throws(() => cleanRoles([{ label: 'A', perms: [] }, { label: 'a', perms: [] }]), /already a role/);
+  assert.throws(() => cleanRoles([{ label: '  ' }]), /name/);
+});
+
+// ---- v37: wording and theme ----
+import { say, cleanWording, WORDING } from '../lib/wording.js';
+import { cleanTheme, cleanSite } from '../lib/site.js';
+test('wording: built-in text by default, admin text with placeholders filled in', () => {
+  const none = { get: () => ({}) };
+  assert.equal(say(none, 'streak', { days: 6 }).title, 'Your 6-day practice streak ends tonight');
+  const set = { get: () => ({ streak: { title: '{days} days in a row. Keep it up!' } }) };
+  const m = say(set, 'streak', { days: 6 }); assert.equal(m.title, '6 days in a row. Keep it up!'); assert.equal(m.body, WORDING.streak.body);
+  assert.equal(say(null, 'welcome', {}).title, WORDING.welcome.title);
+});
+test('wording: unknown placeholders are refused, unchanged text is not stored', () => {
+  assert.throws(() => cleanWording({ streak: { title: 'Hi {nope}' } }), /not available/);
+  assert.deepEqual(cleanWording({ streak: { title: WORDING.streak.title, body: WORDING.streak.body } }), {});
+  assert.deepEqual(cleanWording({ welcome: { title: 'Hello {name}', body: '' } }), { welcome: { title: 'Hello {name}' } });
+});
+test('theme: only known choices are kept', () => {
+  assert.deepEqual(cleanTheme({ radius: 'round', font: 'comic', scale: 'large', mode: 'dark' }), { radius: 'round', font: 'system', scale: 'large', mode: 'dark' });
+  assert.equal(cleanSite({ name: 'X', theme: { radius: 'sharp' } }).theme.radius, 'sharp');
+});

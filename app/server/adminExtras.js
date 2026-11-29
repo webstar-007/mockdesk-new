@@ -5,6 +5,7 @@ import { AUDIENCES, audienceCount, audienceIds } from './lib/audience.js';
 import { DEFAULTS } from './lib/settings.js';
 import { siteOf, limitsOf, cleanSite, cleanLimits } from './lib/site.js';
 import { setTimezone } from './lib/reminders.js';
+import { WORDING, wordingOverrides, cleanWording, samples } from './lib/wording.js';
 import { reminderConfig } from './lib/reminders.js';
 import { WA_DEFAULTS } from './lib/notify.js';
 import { mountCampaigns } from './campaigns.js';
@@ -37,6 +38,13 @@ export function mountAdminExtras({ r, db, now, audit, bad, results, settings, no
     let site, limits; try { site = cleanSite(req.body?.site); limits = cleanLimits(req.body?.limits); } catch (e) { return bad(res, e.message); }
     settings.set('site', site); settings.set('limits', limits); setTimezone(limits.timezone);
     audit(req, 'site_settings', site.name, JSON.stringify(limits)); res.json({ site: siteOf(settings), limits: limitsOf(settings) });
+  });
+  // ---------- wording of messages ----------
+  const wordingOut = () => { const o = wordingOverrides(settings); return Object.entries(WORDING).map(([key, d]) => ({ key, label: d.label, when: d.when, vars: Object.entries(d.vars).map(([k, [desc, sample]]) => ({ k, desc, sample })), defTitle: d.title, defBody: d.body, title: o[key]?.title || d.title, body: o[key]?.body || d.body, custom: !!(o[key]?.title || o[key]?.body) })); };
+  r.get('/wording', (req, res) => res.json({ items: wordingOut() }));
+  r.put('/wording', (req, res) => {
+    let next; try { next = cleanWording(req.body?.wording); } catch (e) { return bad(res, e.message); }
+    settings.set('wording', next); audit(req, 'wording', '', Object.keys(next).join(', ') || 'all back to built-in'); res.json({ items: wordingOut() });
   });
   // ---------- announcements ----------
   const statusOf = (a, t) => (!a.active ? 'draft' : a.ends_at && a.ends_at <= t ? 'ended' : a.starts_at && a.starts_at > t ? 'scheduled' : 'live');

@@ -6,7 +6,7 @@ import compression from 'compression';
 import { permsOf } from './lib/perms.js';
 import { recordError, recentErrors } from './lib/health.js';
 import { makeAbuse } from './lib/abuse.js';
-import { makeControlsCache, makeMetrics, makeJobs, ipBlocked, emailAllowed } from './lib/controls.js';
+import { makeControlsCache, makeMetrics, makeJobs, ipBlocked, emailAllowed, FEATURE_PATHS, FEATURE_NAMES, featureOnFor, featuresFor } from './lib/controls.js';
 import { runBackup } from './ops.js';
 import { answerDoubt } from './lib/doubts.js';
 import { plainSummary } from './lib/summary.js';
@@ -29,7 +29,7 @@ import { makeDrafter } from './lib/drafter.js';
 import { makeLiveEnv, makeCredentials, lazy } from './lib/credentials.js';
 import { makeMailer, makePusher, makeWhatsApp, createNotifier } from './lib/notify.js';
 import { runReminders, reminderConfig, setTimezone } from './lib/reminders.js';
-import { digestRunner } from './lib/digest.js';
+import { digestRunner, dailyRunner } from './lib/digest.js';
 import { liveResultsRunner, personalBest } from './lib/events.js';
 import { makeFeatures } from './features.js';
 import { makeExams } from './lib/exams.js';
@@ -126,7 +126,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
   const features2 = makeFeatures2({ db, now, iso, notifier, readResult, dropCaches: () => { snaps.clear(); features.clearBoards(); cache.clear(); } });
   const v24 = makeV24({ db, now, notifier, settings, readResult });
   app.exams = exams;
-  const extras = [digestRunner({ db, notifier }), liveResultsRunner({ db, notifier, board: features.board }), v24.mockRunner];
+  const extras = [digestRunner({ db, notifier }), dailyRunner({ db, notifier, settings }), liveResultsRunner({ db, notifier, board: features.board }), v24.mockRunner];
   const runRem = (opts = {}) => runReminders({ db, notifier, settings, now, extras, ...opts });
   app.runReminders = runRem;
   app.notifier = notifier; app.db = db; app.settingsStore = settings;
@@ -268,7 +268,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
   let pubCache = { at: 0, body: null };
   mountSharePublic(api, { db, now }); v24.mountPublic(api);
   setTimezone(limitsOf(settings).timezone);
-  api.get('/public/site', (req, res) => { const s = siteOf(settings); res.setHeader('Cache-Control', 'public, max-age=60'); res.json({ name: s.name, tagline: s.tagline, heroTitle: s.heroTitle, heroText: s.heroText, supportEmail: s.supportEmail, supportPhone: s.supportPhone, disclaimer: s.disclaimer, faq: s.faq, logoUrl: s.logoUrl, accent: s.accent, footerText: s.footerText, minPassword: limitsOf(settings).minPassword, maintenance: controls().maintenance.mode, maintenanceMessage: controls().maintenance.message, signupsOpen: controls().signups.open, signupDomains: controls().signups.domains, features: controls().features }); });
+  api.get('/public/site', (req, res) => { const s = siteOf(settings); res.setHeader('Cache-Control', 'public, max-age=60'); res.json({ name: s.name, tagline: s.tagline, heroTitle: s.heroTitle, heroText: s.heroText, supportEmail: s.supportEmail, supportPhone: s.supportPhone, disclaimer: s.disclaimer, faq: s.faq, logoUrl: s.logoUrl, accent: s.accent, theme: s.theme, footerText: s.footerText, minPassword: limitsOf(settings).minPassword, maintenance: controls().maintenance.mode, maintenanceMessage: controls().maintenance.message, signupsOpen: controls().signups.open, signupDomains: controls().signups.domains, features: controls().features }); });
   api.get('/public/overview', (req, res) => {
     if (!pubCache.body || Date.now() - pubCache.at > 60000) {
       const mocks = [];
@@ -312,14 +312,11 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
     if (m.mode === 'hard' && !['/me', '/auth/logout', '/config'].includes(req.path)) return res.status(503).json({ error: msg, code: 'MAINTENANCE' });
     if (m.mode === 'soft' && req.method === 'POST' && /^\/(mocks\/[^/]+\/start|practice)/.test(req.path)) return res.status(503).json({ error: msg, code: 'MAINTENANCE' });
     const off = (k, label) => res.status(403).json({ error: `${label} is switched off right now.`, code: 'FEATURE_OFF' });
-    if (!c.features.practice && req.path.startsWith('/practice')) return off('practice', 'Practice sets');
-    if (!c.features.referrals && req.path.startsWith('/referral')) return off('referrals', 'Invite-a-friend rewards');
-    if (!c.features.shareLinks && req.path.startsWith('/share-links')) return off('shareLinks', 'Parent progress links');
-    if (!c.features.support && req.path.startsWith('/support')) return off('support', 'The support inbox');
-    if (!c.features.notebook && /^\/(notebook|bookmarks)/.test(req.path)) return off('notebook', 'The mistake notebook');
+    let mine = null; const batches = () => (mine ||= db.prepare('SELECT batch_id FROM batch_members WHERE user_id=?').all(req.user.id).map((x) => x.batch_id));
+    for (const [k, re] of Object.entries(FEATURE_PATHS)) if (re.test(req.path) && !featureOnFor(c, k, c.featureBatches?.[k]?.length ? batches() : [])) return off(k, FEATURE_NAMES[k]);
     return next();
   });
-  api.get('/me', (req, res) => res.json({ user: publicUser(req.user), viewAs: req.viewAs ? { by: db.prepare('SELECT name FROM users WHERE id=?').get(req.viewAs.by)?.name || 'Admin' } : undefined }));
+  api.get('/me', (req, res) => res.json({ user: { ...publicUser(req.user), features: featuresFor(controls(), db.prepare('SELECT batch_id FROM batch_members WHERE user_id=?').all(req.user.id).map((x) => x.batch_id)) }, viewAs: req.viewAs ? { by: db.prepare('SELECT name FROM users WHERE id=?').get(req.viewAs.by)?.name || 'Admin' } : undefined }));
   // View as student: a separate, read-only, one-hour session for the student's account. The admin's own session is kept in a second cookie.
   api.post('/admin/users/:id/view-as', (req, res) => {
     if (req.viewAs || req.user.role !== 'admin') return res.status(403).json({ error: 'Admin access only' });

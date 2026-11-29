@@ -239,3 +239,15 @@ The load test score is the average of the tested parts (waits and failures). Red
 ## v33: Quick starts and testing from your laptop
 
 Load test > New test shows four quick starts. **Test from my laptop** creates a script: download it, run `node mockdesk-loadtest.mjs` on your computer (Node 18 or newer), and watch the state on the page. Open the admin page from your public address first, because the script uses the address you are on. The result appears under Saved results and includes the round-trip time to your server. If the abuse page blocks your laptop's address, unblock it there.
+
+## Daily brief (v34)
+Settings > Notifications > Daily brief. Off by default. When on, every student who practised in the last 30 days gets one short message after the hour you choose: streak, one weak topic, work due in 2 days and a tip. Tick WhatsApp or email to add those routes (WhatsApp needs the WhatsApp setup and the student's opt-in). It is sent once per day and is not counted in the weekly reminder limit. Stored under `reminders.daily` in settings: `{ enabled, hour, whatsapp, email }`.
+
+## Feature switches (v35)
+Server > Control room > Features. Each student feature is On for everyone, Some batches, or Off. "Some batches" lists the batches that get it; students in no ticked batch do not see it. Changes apply within a few seconds. Staff are never blocked. Stored under `controls.features` (on/off) and `controls.featureBatches` (`{ practice: [3, 7] }`).
+
+## Custom roles (v36)
+Settings > Administrators > Roles. Add a role with a name, an optional note and ticked permissions (content tools are always on). Up to 20 roles; names cannot repeat or match the built-in Content editor, Analyst and Support. Choose a role when inviting or managing staff. Staff stay attached to the role until you change their ticks by hand. Editing a role updates everyone on it at once; removing it detaches them without changing their access. Stored under `staffRoles` in settings, with `users.staff_role` pointing to the role key.
+
+## Look and wording (v37)
+Settings > Look and wording. **Look** is stored in `site.theme` (`radius`, `font`, `scale`, `mode`) beside the brand colour in `site.accent`; pick a ready-made look or set each part. "Starts in" applies only to people who never chose light or dark. **Wording** overrides the built-in text of a message; stored under `wording` in settings as `{ key: { title, body } }`. Placeholders are listed under each message; an unknown placeholder is refused when you save. Text you leave unchanged keeps following the built-in wording.

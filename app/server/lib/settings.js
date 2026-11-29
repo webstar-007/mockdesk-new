@@ -16,6 +16,7 @@ export const DEFAULTS = {
     unfinished: { enabled: true },
     streak: { enabled: true, minDays: 3, hour: 18 },
     digest: { enabled: true, weekday: 0, hour: 9 },
+    daily: { enabled: false, hour: 7, email: false, whatsapp: false },
     events: { liveResults: true, personalBest: true },
     weeklyCap: 4, dailyCap: 2, quietFrom: 22, quietTo: 7, channels: { push: true, email: true, whatsapp: true },
   },

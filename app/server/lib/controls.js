@@ -6,11 +6,27 @@ export const FEATURES = {
   notebook: 'Mistake notebook and bookmarks',
   support: 'Support inbox (students can write to you)',
   tips: 'Topper Trick Corner (one-line tips under questions)',
+  certificates: 'Certificates (students see the ones issued to them)',
 };
+// Which student routes each switch covers (matched against the path after /api). Used by the server to refuse requests when a feature is off.
+export const FEATURE_PATHS = {
+  practice: /^\/practice/, referrals: /^\/referral/, shareLinks: /^\/share-links/, support: /^\/support/,
+  notebook: /^\/(notebook|bookmarks)/, certificates: /^\/my\/certificates/,
+};
+export const FEATURE_NAMES = { practice: 'Practice sets', referrals: 'Invite-a-friend rewards', shareLinks: 'Parent progress links', support: 'The support inbox', notebook: 'The mistake notebook', certificates: 'Certificates' };
+/** Is `key` on for a student in these batches? Off is off. Switched on with a batch list means only those batches. */
+export const featureOnFor = (c, key, batchIds = []) => {
+  if (c.features[key] === false) return false;
+  const only = c.featureBatches?.[key]; if (!Array.isArray(only) || !only.length) return true;
+  return batchIds.some((b) => only.includes(Number(b)));
+};
+/** The full on/off picture for one student, for the app to hide what is off. */
+export const featuresFor = (c, batchIds = []) => Object.fromEntries(Object.keys(FEATURES).map((k) => [k, featureOnFor(c, k, batchIds)]));
 export const CONTROL_DEFAULTS = {
   maintenance: { mode: 'off', message: '' },            // off | soft (no new tests or sign-ups) | hard (students locked out)
   signups: { open: true, domains: [], message: '' },     // domains: only these email domains may sign up (empty = anyone)
   features: Object.fromEntries(Object.keys(FEATURES).map((k) => [k, true])),
+  featureBatches: {},                                     // { practice: [3, 7] } = on only for students in those batches
   blockedIps: [],                                         // exact addresses, or a prefix ending in * (1.2.3.*)
 };
 export function controlsOf(settings) {
@@ -19,6 +35,7 @@ export function controlsOf(settings) {
     maintenance: { ...CONTROL_DEFAULTS.maintenance, ...(s.maintenance || {}) },
     signups: { ...CONTROL_DEFAULTS.signups, ...(s.signups || {}), domains: Array.isArray(s.signups?.domains) ? s.signups.domains : [] },
     features: { ...CONTROL_DEFAULTS.features, ...(s.features || {}) },
+    featureBatches: Object.fromEntries(Object.keys(FEATURES).map((k) => [k, (Array.isArray(s.featureBatches?.[k]) ? s.featureBatches[k] : []).map(Number).filter(Number.isInteger)]).filter(([, v]) => v.length)),
     blockedIps: Array.isArray(s.blockedIps) ? s.blockedIps : [],
   };
 }
@@ -31,7 +48,8 @@ export function cleanControls(b = {}, { myIp = '' } = {}) {
   for (const ip of ips) if (!/^[0-9a-fA-F:.]+\*?$/.test(ip)) throw new Error(`"${ip}" is not an IP address. Use 1.2.3.4, or 1.2.3.* for a range`);
   if (myIp && ips.some((ip) => ipBlocked(myIp, [ip]))) throw new Error('That would block your own address. Remove it from the list.');
   const features = Object.fromEntries(Object.keys(FEATURES).map((k) => [k, b.features?.[k] !== false]));
-  return { maintenance: { mode, message: str(b.maintenance?.message, 400) }, signups: { open: b.signups?.open !== false, domains, message: str(b.signups?.message, 300) }, features, blockedIps: ips };
+  const featureBatches = Object.fromEntries(Object.keys(FEATURES).map((k) => [k, [...new Set((Array.isArray(b.featureBatches?.[k]) ? b.featureBatches[k] : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 100)]).filter(([, v]) => v.length));
+  return { maintenance: { mode, message: str(b.maintenance?.message, 400) }, signups: { open: b.signups?.open !== false, domains, message: str(b.signups?.message, 300) }, features, featureBatches, blockedIps: ips };
 }
 export const ipBlocked = (ip, list) => !!ip && list.some((x) => (x.endsWith('*') ? String(ip).replace(/^::ffff:/, '').startsWith(x.slice(0, -1)) : String(ip).replace(/^::ffff:/, '') === x.replace(/^::ffff:/, '')));
 /** Cache for the hot path (every request asks), refreshed within a few seconds of a change. */

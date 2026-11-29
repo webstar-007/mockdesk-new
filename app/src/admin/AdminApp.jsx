@@ -54,6 +54,7 @@ const Alerts = lazy(() => import('./Alerts.jsx'));
 const Tricks = lazy(() => import('./Tricks.jsx'));
 const Help = lazy(() => import('./Help.jsx'));
 const Administrators = lazy(() => import('./Administrators.jsx'));
+const Appearance = lazy(() => import('./Appearance.jsx'));
 const AuditPage = lazy(() => import('./Settings.jsx').then((m) => ({ default: m.AuditPage })));
 const Assignments = lazy(() => import('./Assignments.jsx'));
 import AlertBell from './AlertBell.jsx';
@@ -69,7 +70,7 @@ const HUBS = [
   { id: 'comms', label: 'Messages', icon: '📣', tabs: [['support', 'Support inbox'], ['desk', 'Doubt desk'], ['messages', 'Send a message'], ['announcements', 'Announcements'], ['notifications', 'Reminder rules']] },
   { id: 'server', label: 'Server', icon: '🖥', tabs: [['alerts', 'Alerts'], ['monitor', 'Monitoring'], ['tools', 'Server tools'], ['control', 'Control room'], ['security', 'Security'], ['abuse', 'Abuse and limits'], ['integrations', 'Integrations'], ['data', 'Data and backup']] },
   { id: 'help', label: 'Help', icon: '💬', tabs: [['help', 'Help']] },
-  { id: 'settings', label: 'Settings', icon: '⚙', tabs: [['settings', 'Site configuration'], ['administrators', 'Administrators'], ['audit', 'Audit log']] },
+  { id: 'settings', label: 'Settings', icon: '⚙', tabs: [['settings', 'Site configuration'], ['appearance', 'Look and wording'], ['administrators', 'Administrators'], ['audit', 'Audit log']] },
 ];
 
 function AdminNav({ hubs }) {
@@ -139,6 +140,7 @@ export default function AdminApp() {
             <Route path="support" element={<Support />} />
             <Route path="alerts" element={<Alerts />} />
             <Route path="administrators" element={<Administrators />} />
+            <Route path="appearance" element={<Appearance />} />
             <Route path="audit" element={<AuditPage />} />
             <Route path="team" element={<Navigate to="/admin/administrators" replace />} />
             <Route path="help" element={<Help />} />

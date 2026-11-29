@@ -8,7 +8,7 @@ const SECRET_KEYS = new Set(['secret', 'vapid', 'whatsapp', 'backup_last']);
 
 export function mountControl({ r, db, now, audit, bad, settings, notifier, mailer, creds, live, drafter, otpSender, whatsapp, jobs, metrics, controlsCache, recentErrors }) {
   // ----- switches -----
-  r.get('/controls', (req, res) => res.json({ controls: controlsOf(settings), features: FEATURES, yourIp: req.ip }));
+  r.get('/controls', (req, res) => res.json({ controls: controlsOf(settings), features: FEATURES, yourIp: req.ip, batches: db.prepare('SELECT id, name FROM batches ORDER BY name').all() }));
   r.put('/controls', (req, res) => {
     let c; try { c = cleanControls(req.body, { myIp: req.ip }); } catch (e) { return bad(res, e.message); }
     const before = controlsOf(settings); settings.set('controls', c); controlsCache.reset();

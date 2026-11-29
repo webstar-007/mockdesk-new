@@ -50,3 +50,19 @@ export function maskDeep(x) {
   if (x && typeof x === 'object') { const o = {}; for (const [k, v] of Object.entries(x)) o[k] = typeof v === 'string' && v ? (k === 'email' ? maskEmail(v) : k === 'phone' ? maskPhone(v) : k === 'contact' ? maskContact(v) : v) : maskDeep(v); return o; }
   return x;
 }
+
+// Custom roles: named sets of permissions an admin builds (for example "Finance" or "Content reviewer") and gives to staff.
+export const MAX_ROLES = 20;
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'role';
+/** Clean a list of roles from the admin screen. Keys of existing roles are kept so staff stay attached to them. */
+export function cleanRoles(list, builtIn = PRESETS.map((p) => p.label)) {
+  const out = []; const used = new Set(); const names = new Set(builtIn.map((n) => n.toLowerCase()));
+  for (const r of (Array.isArray(list) ? list : []).slice(0, MAX_ROLES)) {
+    const label = String(r?.label ?? '').trim().slice(0, 40); if (!label) throw new Error('Give every role a name.');
+    if (names.has(label.toLowerCase())) throw new Error(`There is already a role called "${label}". Choose another name.`);
+    names.add(label.toLowerCase());
+    let key = /^r_[a-z0-9-]{1,30}$/.test(r?.key || '') ? r.key : `r_${slug(label)}`; let n = 2; const base = key; while (used.has(key)) key = `${base}-${n++}`; used.add(key);
+    out.push({ key, label, note: String(r?.note ?? '').trim().slice(0, 140), perms: cleanPerms(r?.perms), custom: true });
+  }
+  return out;
+}

@@ -14,7 +14,7 @@ function PermPicker({ d, perms, setPerms, disabled }) {
   const sel = new Set(perms); const same = (a) => a.length === perms.length && a.every((x) => sel.has(x));
   return (
     <div>
-      <div className="adm-presets" role="group" aria-label="Starting points">{d.presets.map((p) => <button key={p.key} type="button" disabled={disabled} className={`chip ${same(p.perms) ? 'on' : ''}`} onClick={() => setPerms(p.perms)}>{p.label}</button>)}</div>
+      <div className="adm-presets" role="group" aria-label="Starting points">{d.presets.map((p) => <button key={p.key} type="button" disabled={disabled} className={`chip ${same(p.perms) ? 'on' : ''}`} onClick={() => setPerms(p.perms, p.custom ? p.key : null)} title={p.note || undefined}>{p.label}</button>)}</div>
       <ul className="adm-perms">{Object.entries(d.perms).map(([k, text]) => (
         <li key={k}><label className={sel.has(k) ? 'on' : ''}><input type="checkbox" checked={sel.has(k)} disabled={disabled || k === 'content'} onChange={() => setPerms(sel.has(k) ? perms.filter((x) => x !== k) : [...perms, k])} /><span><b>{k === 'content' ? 'Content (always on)' : k[0].toUpperCase() + k.slice(1)}</b><small>{text}</small></span></label></li>
       ))}</ul>
@@ -38,9 +38,9 @@ function Activity({ id }) {
 }
 
 function Manage({ p, d, reload, ask }) {
-  const [tab, setTab] = useState(p.role === 'teacher' ? 'activity' : 'access'); const [perms, setPerms] = useState(p.perms.length ? p.perms : ['content']); const [role, setRole] = useState(p.role); const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState(p.role === 'teacher' ? 'activity' : 'access'); const [perms, setPerms] = useState(p.perms.length ? p.perms : ['content']); const [role, setRole] = useState(p.role); const [busy, setBusy] = useState(false); const [rk, setRk] = useState(String(p.preset || '').startsWith('r_') ? p.preset : null); const setPermsK = (x, k = null) => { setPerms(x); setRk(k); };
   const changed = role !== p.role || (role === 'editor' && [...perms].sort().join() !== [...p.perms].sort().join());
-  const save = async () => { setBusy(true); try { await api.put(`/admin/administrators/${p.id}`, role === p.role ? { perms } : { role, perms }); toast('Saved'); reload(); } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); } };
+  const save = async () => { setBusy(true); try { await api.put(`/admin/administrators/${p.id}`, role === p.role ? { perms, preset: rk || undefined } : { role, perms }); toast('Saved'); reload(); } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); } };
   const locked = p.self || p.builtIn;
   return (
     <div className="adm-manage">
@@ -50,7 +50,7 @@ function Manage({ p, d, reload, ask }) {
           <p className="muted small" style={{ marginTop: 0 }}>{ROLE_NOTE[role]}</p>
           <div className="adm-roles" role="radiogroup" aria-label="Role">{[['admin', 'Admin', 'Full access'], ['editor', 'Staff', 'Only what you tick']].map(([k, l, t]) => <label key={k} className={role === k ? 'on' : ''}><input type="radio" name={`role-${p.id}`} disabled={locked} checked={role === k} onChange={() => setRole(k)} /><b>{l}</b><small>{t}</small></label>)}</div>
           {locked && <p className="small muted">{p.self ? 'You cannot change your own access.' : 'The built-in admin account always stays an admin.'}</p>}
-          {role === 'editor' && <PermPicker d={d} perms={perms} setPerms={setPerms} disabled={p.self} />}
+          {role === 'editor' && <PermPicker d={d} perms={perms} setPerms={setPermsK} disabled={p.self} />}
           {role === 'admin' && p.role === 'editor' && <p className="alert" role="status">Making {p.name} an admin gives full access, including student contact details and this page.</p>}
           <p><button className="btn btn-primary" disabled={!changed || busy || p.self} onClick={save}>Save changes</button></p>
         </div>
@@ -69,8 +69,8 @@ function Manage({ p, d, reload, ask }) {
 }
 
 function Invite({ d, onDone }) {
-  const [contact, setContact] = useState(''); const [role, setRole] = useState('editor'); const [perms, setPerms] = useState(d.presets.find((x) => x.key === d.config.defaultPreset)?.perms || ['content']); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const go = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { const r = await api.post('/admin/administrators/invite', { contact, role, perms }); toast(r.status === 'promoted' ? `${r.name} now has access` : 'Invitation saved. Access starts when they sign up or sign in.'); setContact(''); onDone(); } catch (x) { setErr(x.message); } finally { setBusy(false); } };
+  const [contact, setContact] = useState(''); const [role, setRole] = useState('editor'); const [perms, setPerms0] = useState(d.presets.find((x) => x.key === d.config.defaultPreset)?.perms || ['content']); const [rk, setRk] = useState(String(d.config.defaultPreset).startsWith('r_') ? d.config.defaultPreset : null); const setPerms = (x, k = null) => { setPerms0(x); setRk(k); }; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const go = async (e) => { e.preventDefault(); setBusy(true); setErr(''); try { const r = await api.post('/admin/administrators/invite', { contact, role, perms, preset: rk || undefined }); toast(r.status === 'promoted' ? `${r.name} now has access` : 'Invitation saved. Access starts when they sign up or sign in.'); setContact(''); onDone(); } catch (x) { setErr(x.message); } finally { setBusy(false); } };
   return (
     <form className="card adm-invite" onSubmit={go}>
       <h3 style={{ marginTop: 0 }}>Give someone access</h3>
@@ -81,6 +81,30 @@ function Invite({ d, onDone }) {
       {err && <p className="alert" role="alert">{err}</p>}
       <p style={{ marginBottom: 0 }}><button className="btn btn-primary" disabled={busy || !contact.trim()}>{busy ? 'Saving…' : 'Give access'}</button></p>
     </form>
+  );
+}
+
+/** Build your own roles: a name plus ticked permissions. Staff on a role follow it when you change it. */
+function RolesCard({ d, reload }) {
+  const start = () => d.roles.map((r) => ({ key: r.key, label: r.label, note: r.note || '', perms: r.perms, members: r.members }));
+  const [rows, setRows] = useState(start); const [busy, setBusy] = useState(false); const dirty = JSON.stringify(rows.map(({ members, ...r }) => r)) !== JSON.stringify(start().map(({ members, ...r }) => r));
+  const up = (i, patch) => setRows((x) => x.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const tick = (i, k) => up(i, { perms: rows[i].perms.includes(k) ? rows[i].perms.filter((x) => x !== k) : [...rows[i].perms, k] });
+  const save = async () => { setBusy(true); try { const r = await api.put('/admin/administrators-roles', { roles: rows.map(({ members, ...x }) => ({ ...x, perms: ['content', ...x.perms.filter((p) => p !== 'content')] })) }); toast(r.updated ? `Roles saved. ${r.updated} staff updated.` : 'Roles saved'); reload(); } catch (e) { toast(e.message, 'bad'); } finally { setBusy(false); } };
+  return (
+    <section className="card rl-card">
+      <h3 style={{ marginTop: 0 }}>Roles</h3>
+      <p className="small muted">Make your own roles, such as Finance or Content reviewer. Staff you give a role to follow it when you change it.</p>
+      {rows.length === 0 && <p className="small muted">No roles of your own yet. Add one to see it as a choice when you add or manage staff.</p>}
+      <ul className="rl-list">{rows.map((r, i) => (
+        <li key={r.key || i} className="rl-row">
+          <div className="rl-head"><input aria-label="Role name" placeholder="Role name" maxLength={40} value={r.label} onChange={(e) => up(i, { label: e.target.value })} /><input aria-label="What this role is for" placeholder="What it is for (optional)" maxLength={140} value={r.note} onChange={(e) => up(i, { note: e.target.value })} />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (!r.members || window.confirm(`${r.members} staff have this role. They keep their current access but no longer follow it. Remove the role?`)) setRows(rows.filter((_, j) => j !== i)); }}>Remove</button></div>
+          <div className="rl-perms" role="group" aria-label={`Access for ${r.label || 'this role'}`}>{Object.keys(d.perms).filter((k) => k !== 'content').map((k) => <button type="button" key={k} aria-pressed={r.perms.includes(k)} className={`chip ${r.perms.includes(k) ? 'on' : ''}`} onClick={() => tick(i, k)} title={d.perms[k]}>{k[0].toUpperCase() + k.slice(1)}</button>)}</div>
+          <small className="muted">{r.members ? `${r.members} staff on this role` : 'Nobody on this role yet'} · content tools are always included</small>
+        </li>))}</ul>
+      <p style={{ marginBottom: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn btn-ghost" disabled={rows.length >= 20} onClick={() => setRows([...rows, { key: '', label: '', note: '', perms: ['content'], members: 0 }])}>Add a role</button><button className="btn btn-primary" disabled={!dirty || busy} onClick={save}>Save roles</button></p>
+    </section>
   );
 }
 
@@ -158,7 +182,7 @@ export default function Administrators() {
       )}
 
       <div className="ad-grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
-        <Rules key={JSON.stringify(d.config)} d={d} reload={reload} />
+        <div style={{ display: 'grid', gap: 14, minWidth: 0 }}><RolesCard key={JSON.stringify(d.roles)} d={d} reload={reload} /><Rules key={JSON.stringify(d.config)} d={d} reload={reload} /></div>
         <section className="card">
           <h3 style={{ marginTop: 0 }}>Who can do what</h3>
           <div style={{ overflowX: 'auto' }}><table className="ad-table"><thead><tr><th>Access</th>{d.presets.map((p) => <th key={p.key}>{p.label}</th>)}<th>Admin</th></tr></thead>

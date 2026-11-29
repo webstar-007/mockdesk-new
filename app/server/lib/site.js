@@ -13,12 +13,15 @@ export const SITE_DEFAULTS = {
   logoUrl: '',          // an uploaded image, /uploads/xxxx.png; empty = the built-in tick mark
   accent: '',           // #rrggbb brand colour; empty = the built-in blue
   footerText: '',       // line shown in the footer of the student pages
+  theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto' },
 };
+export const THEME_CHOICES = { radius: ['sharp', 'soft', 'round'], font: ['system', 'serif', 'rounded', 'mono'], scale: ['normal', 'large'], mode: ['auto', 'light', 'dark'] };
+export const cleanTheme = (t = {}) => Object.fromEntries(Object.entries(THEME_CHOICES).map(([k, list]) => [k, list.includes(t?.[k]) ? t[k] : SITE_DEFAULTS.theme[k]]));
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 
 export function siteOf(settings, env = process.env) {
   const s = { ...SITE_DEFAULTS, ...(settings.get('site', {}) || {}) };
-  return { ...s, name: s.name || SITE_DEFAULTS.name, publicUrl: (s.publicUrl || env.MOCKDESK_PUBLIC_URL || '').replace(/\/$/, ''), faq: Array.isArray(s.faq) ? s.faq : [] };
+  return { ...s, name: s.name || SITE_DEFAULTS.name, publicUrl: (s.publicUrl || env.MOCKDESK_PUBLIC_URL || '').replace(/\/$/, ''), faq: Array.isArray(s.faq) ? s.faq : [], theme: cleanTheme(s.theme) };
 }
 const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 export function cleanSite(b = {}) {
@@ -30,7 +33,7 @@ export function cleanSite(b = {}) {
   if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw new Error('The site address must start with http:// or https://');
   const email = str(b.supportEmail, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('The support email looks wrong');
-  return { name: str(b.name, 40) || SITE_DEFAULTS.name, tagline: str(b.tagline, 120), heroTitle: str(b.heroTitle, 160), heroText: str(b.heroText, 300), supportEmail: email, supportPhone: str(b.supportPhone, 30), disclaimer: str(b.disclaimer, 300), publicUrl: url, faq, logoUrl: logo, accent, footerText: str(b.footerText, 200) };
+  return { name: str(b.name, 40) || SITE_DEFAULTS.name, tagline: str(b.tagline, 120), heroTitle: str(b.heroTitle, 160), heroText: str(b.heroText, 300), supportEmail: email, supportPhone: str(b.supportPhone, 30), disclaimer: str(b.disclaimer, 300), publicUrl: url, faq, logoUrl: logo, accent, footerText: str(b.footerText, 200), theme: cleanTheme(b.theme) };
 }
 
 export function limitsOf(settings, env = process.env) {

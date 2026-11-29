@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
+import { useSite, featureOn } from '../lib/site.js';
 import { duration, fmtDate, fmtDateTime, num } from '../lib/format.js';
 import { EXAMS } from '../lib/exams.js';
 import { tip } from '../components/Tip.jsx';
@@ -16,7 +17,7 @@ import { ActivityMap, LockedInsights, ToolTiles, ReadinessGauge, SkillRadar, Stu
 const DASH_BLOCKS = [['asg', 'Set by your teacher'], ['next', 'Next step and snapshot'], ['mocks', 'Your mocks and focus'], ['practice', 'Practice and recent results'], ['journey', 'Your journey'], ['analysis', 'Guides and detailed analysis'], ['tools', 'Toolkit']];
 const STATUS = { not_attempted: ['Not attempted', 'st-none'], in_progress: ['In progress', 'st-prog'], completed: ['Completed', 'st-done'] };
 export default function Dashboard() {
-  const { user, config } = useAuth();
+  const { user, config } = useAuth(); const site = useSite();
   const nav = useNavigate();
   const exams = config?.exams?.length ? config.exams : EXAMS; const [examPick, setExam] = useState(null); const exam = examPick && exams.some((x) => x.id === examPick) ? examPick : exams[0].id; const [filter, setFilter] = useState('all'); const [allMocks, setMocks] = useState(null); const [stats, setStats] = useState(null); const [hist, setHist] = useState([]); const [err, setErr] = useState(''); const [busy, setBusy] = useState('');
   useEffect(() => {
@@ -175,7 +176,7 @@ export default function Dashboard() {
         </aside>
       </div>),
     practice: (<div className={`nd-r3 ${examHist.length > 0 ? '' : 'solo'}`}>
-        <div className="nd-practice"><PracticeCard /></div>
+        {featureOn(site, user, 'practice') && <div className="nd-practice"><PracticeCard /></div>}
         {examHist.length > 0 && <section className="nd-card nd-recent"><div className="nd-sec-h"><h3>Recent results</h3></div>
           <ul>{examHist.slice(0, 4).map((h) => <li key={h.id}><div><b>{h.mockName.replace('CGL Tier-II ', '')}</b><small>{fmtDate(h.submittedAt)} · {h.accuracy}% accuracy</small></div><span>{h.score}<small>/{h.maxMarks}</small></span><Link to={`/results/${h.id}`}>Analysis</Link></li>)}</ul></section>}
       </div>),

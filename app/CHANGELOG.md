@@ -1,5 +1,20 @@
 # What's new in MockDesk
 
+## v37: Look and wording editor
+**Admin.** Settings has a new tab, Look and wording. **Look:** six ready-made looks (colour, corners and font in one click) plus your own brand colour, corner style (sharp, soft, round), font (clean, serif, friendly, typewriter), text size and whether new visitors start in light, dark or their device setting. A live preview of the student app updates as you change things. **Wording:** the text of the six reminders (practice, first mock, streak, mock opening, live mock closing, unfinished test) and the daily brief title and greeting. Tap a placeholder such as {days} to insert it, see a preview with sample values, and reset to the built-in text any time.
+**Students.** The look applies everywhere, including the dashboard's "Up next" card, which now follows the brand colour. Reminders use your wording on every channel.
+
+## v36: Custom roles
+**Admin.** Settings > Administrators has a new Roles card. Make your own roles (for example Finance or Content reviewer): a name, a short note and the permissions to tick. They appear as buttons when you add staff or manage someone, and as columns in "Who can do what". Staff on a role follow it: change the role and their access changes with it. Removing a role keeps its staff on their current access. "New staff start as" can be set to one of your roles.
+
+## v35: Feature switches for chosen batches
+**Admin.** Server > Control room > Features now has three choices per feature: On for everyone, Some batches (tick the batches that get it) or Off. This lets you try a feature with one batch before everyone. Certificates is a new switch beside practice sets, invite-a-friend, parent links, support inbox, notebook and Trick Corner.
+**Students.** What is off disappears from their screens (Notebook, Help, practice card, certificates), and if someone opens an old link they see "switched off right now". Admins and staff are never blocked.
+
+## v34: Daily brief
+**Students.** An optional morning message: your streak ("Practise today to make it 6"), one weak topic from the last two weeks, anything due in the next two days, and one exam tip. It arrives in the app and as push, and by WhatsApp or email if the admin turns those on.
+**Admin.** Settings > Notifications has a new "Daily brief" rule, off by default. Choose the hour (sent in a 4-hour window after it). WhatsApp and email are separate tick boxes because WhatsApp costs about 30 messages a month per student. The brief is one a day and does not use up the weekly reminder limit. Students who turned off summaries do not get it.
+
 ## v33: Test from your laptop, quick starts
 **Admin.** Load test > New test now opens with four one-click starts: Quick check (30 seconds), Exam-day check (type how many students you expect), Find my limit, and Test from my laptop. The full setup is still below.
 **Test from my laptop.** Choose sign-in rush, browsing or both, how many people (up to 500) and how long. Download a small script and run `node mockdesk-loadtest.mjs` on your own computer (Node 18 or newer, nothing to install). The requests cross your real internet, proxy and TLS. It prints a plain summary in the terminal and saves the same result page under Saved results, with your round-trip time shown so you can separate network from server. The script's key works once and stops after an hour. Temporary accounts are deleted afterwards, and the abuse limits do not throttle the script while it runs. Ctrl+C stops early and still saves a result.

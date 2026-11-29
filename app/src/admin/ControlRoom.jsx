@@ -4,7 +4,7 @@ import { refreshSite } from '../lib/site.js';
 import { Badge, Err, Loading, PageHead, ago, toast, useLoad } from './ui.jsx';
 
 function Switches({ d, reload }) {
-  const [c, setC] = useState(d.controls); const [busy, setBusy] = useState(false);
+  const [c, setC] = useState(d.controls); const [busy, setBusy] = useState(false); const [some, setSome] = useState({});
   const [ips, setIps] = useState(d.controls.blockedIps.join('\n')); const [doms, setDoms] = useState(d.controls.signups.domains.join(', '));
   const set = (path, v) => setC((x) => { const n = structuredClone(x); const k = path.split('.'); let o = n; k.slice(0, -1).forEach((p) => { o = o[p]; }); o[k.at(-1)] = v; return n; });
   const save = async () => {
@@ -33,8 +33,17 @@ function Switches({ d, reload }) {
       </section>
       <section className="card">
         <h3>Features</h3>
-        <p className="small muted">Switch a student feature off everywhere without a deploy.</p>
-        <div className="cr-feats">{Object.entries(d.features).map(([k, label]) => <label key={k} className="ad-chk"><input type="checkbox" checked={c.features[k] !== false} onChange={(e) => set(`features.${k}`, e.target.checked)} /> {label}</label>)}</div>
+        <p className="small muted">Switch a student feature off everywhere, or turn it on for chosen batches first, without a deploy.</p>
+        <div className="fs-list">{Object.entries(d.features).map(([k, label]) => {
+          const mode = c.features[k] === false ? 'off' : (some[k] || (c.featureBatches?.[k] || []).length) ? 'some' : 'on'; const picked = c.featureBatches?.[k] || [];
+          const pick = (m) => { setSome((x) => ({ ...x, [k]: m === 'some' })); set(`features.${k}`, m !== 'off'); if (m !== 'some') set(`featureBatches.${k}`, []); };
+          return (
+            <div key={k} className="fs-row">
+              <div className="fs-name"><b>{label}</b></div>
+              <div className="cr-seg fs-seg" role="radiogroup" aria-label={label}>{[['on', 'On for everyone'], ['some', 'Some batches'], ['off', 'Off']].map(([m, l]) => <label key={m} className={mode === m ? 'on' : ''}><input type="radio" name={`fs-${k}`} checked={mode === m} onChange={() => pick(m)} /><b>{l}</b></label>)}</div>
+              {mode === 'some' && <div className="fs-batches">{(d.batches || []).length ? d.batches.map((b) => <label key={b.id} className="ad-chk"><input type="checkbox" checked={picked.includes(b.id)} onChange={(e) => set(`featureBatches.${k}`, e.target.checked ? [...picked, b.id] : picked.filter((x) => x !== b.id))} /> {b.name}</label>) : <span className="small muted">No batches yet. Create one under Students.</span>}{!picked.length && <span className="small muted">Pick at least one batch, or nobody will see it.</span>}</div>}
+            </div>);
+        })}</div>
       </section>
       <section className="card">
         <h3>Blocked network addresses</h3>

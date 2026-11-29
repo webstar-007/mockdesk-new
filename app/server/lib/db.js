@@ -19,7 +19,7 @@ export function openDb(file = process.env.MOCKDESK_DB || path.join(ROOT, 'data',
   try { db.exec('ALTER TABLE users ADD COLUMN phone TEXT'); } catch { /* column already exists */ }
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL;
     CREATE TABLE IF NOT EXISTS otps(key TEXT PRIMARY KEY, salt TEXT, code_hash TEXT, expires_at INTEGER, wrong INTEGER DEFAULT 0, sent_at INTEGER, window_start INTEGER, sent_count INTEGER DEFAULT 0);`);
-  for (const sql of ["ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'student'", "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'", 'ALTER TABLE users ADD COLUMN last_seen INTEGER', 'ALTER TABLE attempts ADD COLUMN snapshot TEXT', 'ALTER TABLE users ADD COLUMN admin_note TEXT', 'ALTER TABLE users ADD COLUMN perms TEXT']) { try { db.exec(sql); } catch { /* column already exists */ } }
+  for (const sql of ["ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'student'", "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'", 'ALTER TABLE users ADD COLUMN last_seen INTEGER', 'ALTER TABLE attempts ADD COLUMN snapshot TEXT', 'ALTER TABLE users ADD COLUMN admin_note TEXT', 'ALTER TABLE users ADD COLUMN perms TEXT', 'ALTER TABLE users ADD COLUMN staff_role TEXT']) { try { db.exec(sql); } catch { /* column already exists */ } }
   db.exec(`
     CREATE TABLE IF NOT EXISTS mocks(id TEXT PRIMARY KEY, number INTEGER, name TEXT, difficulty TEXT, description TEXT DEFAULT '', status TEXT DEFAULT 'draft', tags TEXT DEFAULT '[]', source TEXT DEFAULT 'admin', available_from INTEGER, created_at INTEGER, updated_at INTEGER);
     CREATE TABLE IF NOT EXISTS questions(id TEXT PRIMARY KEY, mock_id TEXT, section TEXT, position INTEGER, data TEXT, updated_at INTEGER);

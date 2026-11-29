@@ -132,7 +132,7 @@ export function createNotifier({ db, now, settings, mailer = null, pusher = null
       const wc = waCfg();
       if (!on(whatsapp) || !wc.enabled) out.whatsapp = 'not configured';
       else if (!prefs.whatsapp || !u.phone) out.whatsapp = 'none';
-      else if (kind !== 'campaign' && !wc.kinds.includes(kind)) out.whatsapp = 'none';
+      else if (kind !== 'campaign' && kind !== 'daily' && !wc.kinds.includes(kind)) out.whatsapp = 'none';
       else if (capped && waWeekly(userId) >= wc.weeklyCap) { out.whatsapp = 'skipped'; log(userId, 'whatsapp', kind, ref, 'skipped', 'weekly WhatsApp limit'); }
       else if (overCap === 'daily limit') { out.whatsapp = 'skipped'; log(userId, 'whatsapp', kind, ref, 'skipped', overCap); }
       else {

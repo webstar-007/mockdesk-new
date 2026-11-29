@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
-import { useSite } from '../lib/site.js';
+import { useSite, featureOn } from '../lib/site.js';
 import { useTheme } from '../lib/theme.js';
 import { api } from '../lib/api.js';
 import { Switch } from './Motion.jsx';
@@ -30,7 +30,7 @@ export default function QuickActions({ role = 'student' }) {
   const [pref, setPref] = useState(() => { const p = read(key); return p && p.role === role ? p : { role, items: C.def, side: 'right', on: true, y: 55 }; });
   const [open, setOpen] = useState(false); const [edit, setEdit] = useState(false); const [badge, setBadge] = useState(0); const [drag, setDrag] = useState(null); const box = useRef(null); const moved = useRef(false);
   const save = (p) => { setPref(p); write(key, p); };
-  const cat = C.list.filter((c) => c[0] !== 'support' || site.features?.support !== false);
+  const cat = C.list.filter((c) => !['support', 'notebook'].includes(c[0]) || featureOn(site, user, c[0]));
   const items = pref.items.map((id) => cat.find((c) => c[0] === id)).filter(Boolean);
   const close = () => { setOpen(false); setEdit(false); };
   useEffect(() => { if (role !== 'student') return undefined; let on = true; api.get('/inbox?limit=1').then((d) => on && setBadge(d?.unread || 0)).catch(() => {}); return () => { on = false; }; }, [role, open]);
