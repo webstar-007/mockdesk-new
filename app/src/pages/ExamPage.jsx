@@ -9,6 +9,10 @@ import QuestionView from '../components/QuestionView.jsx';
 import OptionList from '../components/OptionList.jsx';
 import Modal from '../components/Modal.jsx';
 import Calculator from '../components/Calculator.jsx';
+import { useSite } from '../lib/site.js';
+
+const LOOK_KEY = 'md-exam-look';
+const readLook = () => { try { const v = localStorage.getItem(LOOK_KEY); return v === 'hall' || v === 'clean' ? v : null; } catch { return null; } };
 
 // A copy of your answers is kept on this device, so a dropped connection or a closed tab never loses work.
 const mirrorKey = (id) => `mockdesk-attempt-${id}`;
@@ -20,6 +24,10 @@ export default function ExamPage() {
   const { attemptId } = useParams();
   const nav = useNavigate();
   const { user, config } = useAuth();
+  const site = useSite();
+  const [lookPref, setLookPref] = useState(readLook);
+  const hall = (lookPref || site.theme?.examLook || 'clean') === 'hall';
+  const toggleLook = () => { const n = hall ? 'clean' : 'hall'; setLookPref(n); try { localStorage.setItem(LOOK_KEY, n); } catch { /* storage blocked */ } };
   const [att, setAtt] = useState(null);
   const [resp, setResp] = useState({});
   const [cur, setCur] = useState(null);
@@ -200,7 +208,7 @@ export default function ExamPage() {
   const answeredN = counts.answered + counts.answeredMarked;
 
   return (
-    <div className={`exam ui-${att.ui?.style || 'ssc'}`}>
+    <div className={`exam ui-${att.ui?.style || 'ssc'}${hall ? ' hall' : ''}`}>
       <ExamLock attemptId={attemptId} />
       <header className="exam-head">
         <div className="eh-left">
@@ -213,7 +221,8 @@ export default function ExamPage() {
         <div className="eh-right">
           <span className={`savestate ${!online ? 'error' : saveState}`} aria-live="polite">{!online ? 'Offline. Answers kept on this device' : saveState === 'saved' ? 'Saved' : saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Retrying. Answers kept on this device' : 'Saving soon'}</span>
           {att.ui?.calculator && <button type="button" className="btn btn-calc btn-sm" onClick={() => setCalc((v) => !v)} aria-pressed={calc}>Calculator</button>}
-          <Timer endsAtMs={endsAt} getNow={getNow} onExpire={() => submitSegment(true)} warnSeconds={config?.lowTimeWarningSeconds || 300} />
+          <button type="button" className="btn btn-look btn-sm" onClick={toggleLook} aria-pressed={hall} title="Switch between the clean design and the real exam hall look">{hall ? 'Clean view' : 'Exam hall view'}</button>
+          <Timer endsAtMs={endsAt} getNow={getNow} onExpire={() => submitSegment(true)} warnSeconds={config?.lowTimeWarningSeconds || 300} label={hall ? 'Remaining Time' : 'Time left'} />
           <button className="btn btn-pal" onClick={() => setSheet(true)} aria-haspopup="dialog">Palette</button>
         </div>
       </header>
@@ -221,8 +230,14 @@ export default function ExamPage() {
       {notice && <div className="banner" role="status">{notice}<button className="btn-x" onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}
       {err && <div className="banner bad" role="alert">{err}<button className="btn-x" onClick={() => setErr('')} aria-label="Dismiss">×</button></div>}
 
+      {hall && (
+        <nav className="hall-tabs" aria-label="Sections"><span className="ht-lbl">Sections</span>
+          {att.segments.map((s2, i) => <span key={s2.id} className={`ht-tab ${s2.state}`} aria-current={s2.state === 'open' ? 'step' : undefined}>{(att.sectionsCfg?.[s2.sections[0]] || config?.sections[s2.sections[0]])?.name || s2.id}</span>)}
+        </nav>
+      )}
       <div className="exam-body">
         <main className="qpane" id="main" tabIndex={-1}>
+          {hall && <div className="hall-qbar"><b>Question No. {idx + 1}</b><span>Marks for correct answer <em className="g">{q.marks ?? '—'}</em> | Negative marks <em className="r">{q.negativeMarks ?? '—'}</em></span></div>}
           <QuestionView q={q} number={idx + 1} extraMeta={r.marked ? <span className="flag">Marked for review</span> : null}>
             <OptionList options={q.options} figures={q.optionFigures} images={q.optionImages} selected={r.selected} onSelect={select} name={q.id} />
           </QuestionView>
@@ -238,8 +253,8 @@ export default function ExamPage() {
       <footer className="exam-foot">
         <button className="btn btn-ghost" onClick={() => step(-1)} disabled={idx === 0}>← Previous</button>
         <button className="btn btn-mark" onClick={markNext}>{r.marked ? 'Unmark review' : 'Mark for Review & Next'}</button>
-        <button className="btn btn-ghost" onClick={clear} disabled={r.selected == null}>Clear</button>
-        <button className="btn btn-primary" onClick={saveNext} disabled={idx === qs.length - 1}>Save &amp; Next →</button>
+        <button className="btn btn-ghost" onClick={clear} disabled={r.selected == null}>{hall ? 'Clear Response' : 'Clear'}</button>
+        <button className="btn btn-primary" onClick={saveNext} disabled={idx === qs.length - 1}>{hall ? 'Save & Next' : 'Save & Next →'}</button>
         <button className="btn btn-submit foot-submit" onClick={() => { commitTime(); setConfirm(true); }}>{isLast ? 'Submit' : 'Submit Section'}</button>
       </footer>
 

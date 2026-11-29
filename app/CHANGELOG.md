@@ -1,5 +1,12 @@
 # What's new in MockDesk
 
+## v40: Share card for your week and score gain
+**Students.** On the dashboard, under Your journey, "Share my progress" makes a picture to post on WhatsApp or Instagram. **My week** shows tests finished, a bar for each of the last seven days, days practised, best score, accuracy and the gain over earlier weeks. **My score gain** shows marks gained from the first mock to the best, with both bars. The score gain card appears once there is a real gain. The picture is drawn on the student's device, carries their sign-up link and code, and shows the first name only if they tick the box. It never includes email or phone. The existing result card is unchanged.
+
+## v39: Exam hall mode
+**Students.** The test screen has an "Exam hall view" button in its header. It switches to a layout that copies the real computer-based exam: white header with "Remaining Time", a section tab row, a "Question No." bar showing marks for a correct answer and negative marks, plain radio options, a shaded side panel with the familiar green, red, white and purple question shapes, and "Mark for Review & Next", "Clear Response" and "Save & Next" buttons. "Clean view" switches back. The choice is remembered on that device. Answers, timing and saving behave the same in both views.
+**Admin.** Settings > Look and wording > Test screen sets the starting view for students who have not chosen one.
+
 ## v38: Multiple institutes
 **Admin.** Settings > Institutes lets one install run several coaching brands. Each institute has its own students, staff, batches, announcements, name, colours, support email and web address. Mocks and the question bank are shared, and a mock can be switched off for an institute under "Who can take each mock". Give each institute a sign-up link (`/?i=bright`) or its own web address pointed at the same server.
 **Institute staff.** Put an existing account in charge of an institute (Admin or Staff). They see only that institute's students, attempts, batches and announcements, plus the mocks list and import. Pages that are not separated yet (analytics, messages, support, server tools, settings) stay with platform admins. Platform admins get a "Viewing" switch at the top of every admin page.

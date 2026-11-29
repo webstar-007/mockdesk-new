@@ -17,6 +17,7 @@ const CHOICES = {
   font: ['Font', [['system', 'Clean'], ['serif', 'Serif'], ['rounded', 'Friendly'], ['mono', 'Typewriter']]],
   scale: ['Text size', [['normal', 'Normal'], ['large', 'Larger']]],
   mode: ['Starts in', [['auto', 'Device setting'], ['light', 'Light'], ['dark', 'Dark']]],
+  examLook: ['Test screen', [['clean', 'Clean design'], ['hall', 'Exam hall (like the real exam)']]],
 };
 const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const fill = (text, sample) => String(text).replace(/\{(\w+)\}/g, (m, k) => (k in sample ? sample[k] : m));
@@ -46,7 +47,7 @@ function Look() {
   const { data: d, err, loading } = useLoad('/admin/site');
   const [site, setSite] = useState(null); const [busy, setBusy] = useState(false); const [bad, setBad] = useState('');
   const key = (x) => JSON.stringify({ a: x.accent || '', t: x.theme }); const base = useRef('');
-  useEffect(() => { if (d && !site) { setSite({ ...d.site, theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto', ...(d.site.theme || {}) } }); base.current = key({ accent: d.site.accent, theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto', ...(d.site.theme || {}) } }); } }, [d, site]);
+  useEffect(() => { if (d && !site) { setSite({ ...d.site, theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto', examLook: 'clean', ...(d.site.theme || {}) } }); base.current = key({ accent: d.site.accent, theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto', examLook: 'clean', ...(d.site.theme || {}) } }); } }, [d, site]);
   if (loading && !site) return <Loading />; if (err) return <Err>{err}</Err>; if (!site) return null;
   const dirty = key(site) !== base.current;
   const th = (k, v) => { setSite({ ...site, theme: { ...site.theme, [k]: v } }); setBad(''); };
@@ -69,6 +70,7 @@ function Look() {
           <div key={k} style={{ marginBottom: 10 }}><div className="small" style={{ fontWeight: 600, marginBottom: 4 }}>{label}</div>
             <div className="ap-opt" role="radiogroup" aria-label={label}>{opts.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={site.theme[k] === v} className={`chip ${site.theme[k] === v ? 'on' : ''}`} onClick={() => th(k, v)}>{l}</button>)}</div>
             {k === 'mode' && <small className="muted">Only for people who have not picked light or dark themselves.</small>}
+            {k === 'examLook' && <small className="muted">The starting view of the test screen. Each student can switch it from the test header.</small>}
           </div>))}
         {bad && <Err>{bad}</Err>}
         <p style={{ marginBottom: 0 }}><button className="btn btn-primary" disabled={!dirty || busy || tooLight} onClick={save}>Save look</button></p>

@@ -87,3 +87,44 @@ html[data-theme="dark"] .exam.ui-default .exam-head{background:var(--surface);co
 .savestate.error{color:#fde68a} .exam.ui-default .savestate.error{color:#b45309}
 @media (max-width:640px){.calc{right:8px;bottom:70px}}
 @media (max-width:640px){.savestate.error{display:inline;font-size:.7rem}}
+
+/* v39: exam hall look. Mimics the real computer-based exam; students switch it from the test header, admins set the starting view. */
+.btn-look{background:transparent;color:inherit;border:1px solid currentColor;white-space:nowrap}
+.hall-tabs,.hall-qbar{display:none}
+.exam.hall{background:#fff;font-family:Arial,Helvetica,sans-serif;--radius:0}
+.exam.hall .exam-head{background:#fff;color:#222;border-bottom:3px solid #2f6fa8;padding:6px 14px}
+html[data-theme="dark"] .exam.hall{background:#fff;color:#222;--ink:#222;--line:#bbb;--surface:#fff;--bg:#fff;--nv:#fff;--muted:#555}
+.exam.hall .seg-steps{display:none}
+.exam.hall .eh-title{font-size:1.05rem;color:#1b4f82} .exam.hall .eh-sub{color:#333}
+.exam.hall .timer{background:#fff;border:1px solid #999;border-radius:0;color:#222;min-width:150px;display:flex;align-items:center;gap:8px;justify-content:center}
+.exam.hall .timer-lbl{text-transform:none;letter-spacing:0;font-size:.85rem;opacity:1;display:inline;font-weight:700}
+.exam.hall .timer-val{color:#c00;font-weight:800} .exam.hall .timer.low{background:#fff3cd;border-color:#c90} .exam.hall .timer.crit{background:#fde2e2;border-color:#c00}
+.exam.hall .savestate{color:#444} .exam.hall .btn-look,.exam.hall .btn-calc{color:#1b4f82;border-color:#1b4f82;border-radius:0}
+.exam.hall .btn-pal{background:#1b4f82;color:#fff;border-color:#1b4f82;border-radius:0}
+.exam.hall .hall-tabs{display:flex;align-items:center;gap:0;background:#e8eef5;border-bottom:1px solid #9bb;padding:0 14px;overflow-x:auto}
+.exam.hall .ht-lbl{font-weight:700;font-size:.85rem;color:#1b4f82;margin-right:10px;padding:8px 0}
+.exam.hall .ht-tab{padding:8px 18px;font-size:.88rem;font-weight:700;color:#fff;background:#6c8aa6;border-right:1px solid #fff;white-space:nowrap}
+.exam.hall .ht-tab.open{background:#1b4f82} .exam.hall .ht-tab.done,.exam.hall .ht-tab.submitted{background:#9aa8b5}
+.exam.hall .hall-qbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#f1f5f9;border:1px solid #bbb;padding:8px 12px;margin:0 auto 12px;max-width:980px;color:#222}
+.exam.hall .hall-qbar em{font-style:normal;font-weight:700} .exam.hall .hall-qbar .g{color:#15803d} .exam.hall .hall-qbar .r{color:#c00}
+.exam.hall .qmeta{display:none} .exam.hall .qview{border:1px solid #bbb;padding:14px;max-width:980px}
+.exam.hall .qtext{font-size:1.05rem;color:#111}
+.exam.hall .opt{border:0;border-bottom:1px solid #e3e3e3;border-radius:0;background:#fff;min-height:44px;padding:8px 6px;color:#111}
+.exam.hall .opt.sel{background:#fff8dc;border-color:#e3e3e3} button.opt:hover{border-color:#e3e3e3}
+.exam.hall .opt-key{width:18px;height:18px;border:2px solid #555;background:#fff;color:transparent;font-size:0;position:relative}
+.exam.hall .opt.sel .opt-key{background:#fff;border-color:#1b4f82;color:transparent} .exam.hall .opt.sel .opt-key::after{content:"";position:absolute;inset:3px;border-radius:50%;background:#1b4f82}
+.exam.hall .side{background:#eef2f6;border-left:2px solid #2f6fa8;color:#222}
+.exam.hall .avatar{border-radius:0;background:#cbd5e1;color:#334155;width:52px;height:60px} .exam.hall .cand strong{color:#111}
+.exam.hall .pal-btn,.exam.hall .pal-chip{border-radius:0;border:1px solid #999;background:#fff;color:#222;font-weight:700}
+.exam.hall .s-answered{background:#2e9b3c;color:#fff;border-color:#2e9b3c;clip-path:polygon(0 0,100% 0,100% 70%,50% 100%,0 70%)}
+.exam.hall .s-notAnswered{background:#e04a22;color:#fff;border-color:#e04a22;clip-path:polygon(50% 0,100% 30%,100% 100%,0 100%,0 30%)}
+.exam.hall .s-notVisited{background:#fff;color:#222;border-color:#999}
+.exam.hall .s-marked{background:#6d3fa8;color:#fff;border-color:#6d3fa8;border-radius:50%;clip-path:none}
+.exam.hall .s-answeredMarked{background:#6d3fa8;color:#fff;border-color:#6d3fa8;border-radius:50%;clip-path:none;box-shadow:none;position:relative}
+.exam.hall .s-answeredMarked::after{content:"✓";position:absolute;right:-2px;bottom:-4px;font-size:.8rem;color:#2e9b3c;background:#fff;border-radius:50%;width:14px;height:14px;line-height:14px;text-align:center}
+.exam.hall .pal-btn.cur{outline:2px solid #1b4f82;outline-offset:1px}
+.exam.hall .btn{border-radius:0}
+.exam.hall .btn-submit{background:#2e9b3c;border-color:#2e9b3c} .exam.hall .btn-mark{background:#fff;color:#1b4f82;border:1px solid #1b4f82}
+.exam.hall .btn-primary{background:#1b4f82;border-color:#1b4f82;color:#fff}
+.exam.hall .exam-foot{background:#e8eef5;border-top:2px solid #2f6fa8}
+@media (max-width:640px){.exam.hall .hall-qbar{font-size:.85rem}.exam.hall .timer{min-width:0;padding:4px 8px}.btn-look{padding:4px 8px;font-size:.75rem}}

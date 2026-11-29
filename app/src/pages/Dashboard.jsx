@@ -15,6 +15,7 @@ import ProgressTimeline from '../components/ProgressTimeline.jsx';
 import { ActivityMap, LockedInsights, ToolTiles, ReadinessGauge, SkillRadar, StudyPlanner, Trajectory, readinessOf } from '../components/Insights.jsx';
 
 const DASH_BLOCKS = [['asg', 'Set by your teacher'], ['next', 'Next step and snapshot'], ['mocks', 'Your mocks and focus'], ['practice', 'Practice and recent results'], ['journey', 'Your journey'], ['analysis', 'Guides and detailed analysis'], ['tools', 'Toolkit']];
+import ProgressCard from '../components/ProgressCard.jsx';
 const STATUS = { not_attempted: ['Not attempted', 'st-none'], in_progress: ['In progress', 'st-prog'], completed: ['Completed', 'st-done'] };
 export default function Dashboard() {
   const { user, config } = useAuth(); const site = useSite();
@@ -25,7 +26,7 @@ export default function Dashboard() {
       .then(([m, s, h]) => { setMocks(m.mocks); setStats(s); setHist(h.attempts.filter((a) => a.status === 'submitted')); })
       .catch((e) => setErr(e.message));
   }, []);
-  const [asg, setAsg] = useState([]);
+  const [asg, setAsg] = useState([]); const [shareP, setShareP] = useState(false);
   useEffect(() => { api.get('/my/assignments').then((d) => setAsg(d.items || [])).catch(() => {}); }, []);
   const start = async (m) => {
     if (m.locked) return nav('/profile#invite');
@@ -180,7 +181,7 @@ export default function Dashboard() {
         {examHist.length > 0 && <section className="nd-card nd-recent"><div className="nd-sec-h"><h3>Recent results</h3></div>
           <ul>{examHist.slice(0, 4).map((h) => <li key={h.id}><div><b>{h.mockName.replace('CGL Tier-II ', '')}</b><small>{fmtDate(h.submittedAt)} · {h.accuracy}% accuracy</small></div><span>{h.score}<small>/{h.maxMarks}</small></span><Link to={`/results/${h.id}`}>Analysis</Link></li>)}</ul></section>}
       </div>),
-    journey: examHist.length > 0 ? <ProgressTimeline hist={examHist} maxMarks={maxMarks} /> : null,
+    journey: examHist.length > 0 ? <><ProgressTimeline hist={examHist} maxMarks={maxMarks} /><p className="nd-share-row"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setShareP(true)}>Share my progress</button></p></> : null,
     analysis: (<div className="nd-r4">
         {hasData && <details className="nd-details"><summary><span>Detailed analysis</span><small>Skills, study plan, trend, activity, history</small></summary>
           <div className="ix-grid">
@@ -188,7 +189,7 @@ export default function Dashboard() {
             <div className="ix-plan"><StudyPlanner stats={stats} nextMock={nextMock} mocksLeft={mocks.filter((m) => m.status === 'not_attempted').length} daysLeft={daysLeft} lastId={lastDone?.id} sectionName={config?.sections[stats.weakest]?.short} /></div>
             <Trajectory trend={stats.trend} target={user.targetScore} maxMarks={maxMarks} />
             <div className="ix-full"><ActivityMap stamps={stats.activity} /></div>
-            {examHist.length > 0 && <div className="ix-full"><h3>Attempt history</h3><div className="tbl-wrap card nopad"><table className="dtable hist">
+            {examHist.length > 0 && <div className="ix-full"><h3 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>Attempt history <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShareP(true)}>Share my progress</button></h3><div className="tbl-wrap card nopad"><table className="dtable hist">
               <thead><tr><th>Test</th><th>Date</th><th>Score</th><th>Accuracy</th><th>Computer</th><th>Time</th><th /></tr></thead>
               <tbody>{examHist.map((h) => <tr key={h.id}><th scope="row">{h.mockName}</th><td>{fmtDate(h.submittedAt)}</td><td>{h.score}/{h.maxMarks}</td><td>{h.accuracy}%</td><td>{h.qualified === null || h.qualified === undefined ? '–' : <span className={`qchip ${h.qualified ? 'q-pass' : 'q-fail'}`}>{h.qualified ? 'Qualified' : 'Not qualified'}</span>}</td><td>{duration(h.timeTakenSec)}</td><td><Link to={`/results/${h.id}`}>Analysis</Link> · <Link to={`/review/${h.id}`}>Review</Link> · <PdfMenu id={h.id} compact /></td></tr>)}</tbody>
             </table></div></div>}
@@ -207,6 +208,7 @@ export default function Dashboard() {
         {exams.length > 1 && <div className="nd-seg" role="group" aria-label="Choose exam">{exams.map((x) => <button key={x.id} className={exam === x.id ? 'on' : ''} aria-pressed={exam === x.id} onClick={() => { setExam(x.id); setFilter('all'); }}>{x.name}</button>)}</div>}
       </header>
       <BlockBoard uid={user.id} ids={DASH_BLOCKS} nodes={NODES} />
+      {shareP && <ProgressCard hist={hist} firstName={first} onClose={() => setShareP(false)} />}
     </div>
   );
 }

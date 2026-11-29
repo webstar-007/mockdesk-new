@@ -94,3 +94,8 @@ test('messages to an institute\'s students carry that institute\'s name', async 
   const n = createNotifier({ db, now: () => 0, settings });
   assert.equal(n.siteName(2), 'Bright Mocks'); assert.equal(n.siteName(1), n.siteName()); assert.equal(n.siteName(), n.siteName(999));
 });
+
+test('exam hall look is a valid theme choice and defaults to clean', async () => {
+  const { cleanTheme } = await import('../lib/site.js');
+  assert.equal(cleanTheme({}).examLook, 'clean'); assert.equal(cleanTheme({ examLook: 'hall' }).examLook, 'hall'); assert.equal(cleanTheme({ examLook: 'x' }).examLook, 'clean');
+});

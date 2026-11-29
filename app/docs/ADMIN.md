@@ -258,3 +258,9 @@ Settings > Institutes (platform admins only). **Add an institute** with a name, 
 **Switching.** Platform admins see a Viewing menu. Choosing an institute sends `X-Institute-Scope` and limits the students, attempts, batches, announcements and dashboard figures. Analytics, messages, support and server pages always cover everyone.
 **Mocks.** Questions and mocks are shared. "Who can take each mock" hides a mock from chosen institutes; a hidden mock is not listed and cannot be started.
 **Data.** `institutes` table; `users.institute_id`, `users.scope_institute`, `batches.institute_id`, `announcements.institute_id` (empty = every institute), `mocks.institutes` (empty = all). Existing data belongs to the main institute.
+
+## Exam hall mode (v39)
+Settings > Look and wording > Test screen sets `site.theme.examLook` (`clean` or `hall`), the starting view of the test screen. Students switch with the Exam hall view / Clean view button in the test header; their choice is kept on their device (`md-exam-look`) and wins over your default. Only the look changes; scoring, timing and saving are identical.
+
+## Progress share card (v40)
+Students see "Share my progress" on the dashboard once they have finished a test. It draws a week card or a score gain card in the browser, using the site name and brand colour, plus the student's referral link and code. Nothing is stored or sent to the server beyond the existing referral lookup.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 
 // The site name, tagline and contact come from Admin > Settings. These values show until they arrive.
-export const SITE_FALLBACK = { theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto' }, name: 'MockDesk', tagline: 'Online mock tests for government exams', heroTitle: '', heroText: '', supportEmail: '', supportPhone: '', disclaimer: '', faq: [], logoUrl: '', accent: '', footerText: '' };
+export const SITE_FALLBACK = { theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto', examLook: 'clean' }, name: 'MockDesk', tagline: 'Online mock tests for government exams', heroTitle: '', heroText: '', supportEmail: '', supportPhone: '', disclaimer: '', faq: [], logoUrl: '', accent: '', footerText: '' };
 let cache = null; let pending = null; const listeners = new Set();
 function load() {
   if (!pending) pending = api.get('/public/site').then((s) => { cache = { ...SITE_FALLBACK, ...s }; listeners.forEach((f) => f(cache)); }).catch(() => { pending = null; });

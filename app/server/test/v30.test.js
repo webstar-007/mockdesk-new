@@ -178,6 +178,6 @@ test('wording: unknown placeholders are refused, unchanged text is not stored', 
   assert.deepEqual(cleanWording({ welcome: { title: 'Hello {name}', body: '' } }), { welcome: { title: 'Hello {name}' } });
 });
 test('theme: only known choices are kept', () => {
-  assert.deepEqual(cleanTheme({ radius: 'round', font: 'comic', scale: 'large', mode: 'dark' }), { radius: 'round', font: 'system', scale: 'large', mode: 'dark' });
+  assert.deepEqual(cleanTheme({ radius: 'round', font: 'comic', scale: 'large', mode: 'dark' }), { radius: 'round', font: 'system', scale: 'large', mode: 'dark', examLook: 'clean' });
   assert.equal(cleanSite({ name: 'X', theme: { radius: 'sharp' } }).theme.radius, 'sharp');
 });

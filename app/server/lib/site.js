@@ -13,9 +13,9 @@ export const SITE_DEFAULTS = {
   logoUrl: '',          // an uploaded image, /uploads/xxxx.png; empty = the built-in tick mark
   accent: '',           // #rrggbb brand colour; empty = the built-in blue
   footerText: '',       // line shown in the footer of the student pages
-  theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto' },
+  theme: { radius: 'soft', font: 'system', scale: 'normal', mode: 'auto', examLook: 'clean' },
 };
-export const THEME_CHOICES = { radius: ['sharp', 'soft', 'round'], font: ['system', 'serif', 'rounded', 'mono'], scale: ['normal', 'large'], mode: ['auto', 'light', 'dark'] };
+export const THEME_CHOICES = { radius: ['sharp', 'soft', 'round'], font: ['system', 'serif', 'rounded', 'mono'], scale: ['normal', 'large'], mode: ['auto', 'light', 'dark'], examLook: ['clean', 'hall'] };
 export const cleanTheme = (t = {}) => Object.fromEntries(Object.entries(THEME_CHOICES).map(([k, list]) => [k, list.includes(t?.[k]) ? t[k] : SITE_DEFAULTS.theme[k]]));
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 
