@@ -54,6 +54,8 @@ export function makeFeatures({ db, now, settings, notifier, getMock, readResult,
   }
   /** open | locked (needs an invite) | hidden (scheduled for later) */
   function accessOf(row, userId, t = now()) {
+    let only = []; try { only = JSON.parse(row.institutes || '[]'); } catch { only = []; }
+    if (only.length && !only.includes(db.prepare('SELECT institute_id i FROM users WHERE id=?').get(userId)?.i ?? 1)) return 'hidden'; // this mock is limited to other institutes
     if (row.live_until && row.available_from && row.available_from > t) return 'upcoming';
     const released = !row.available_from || row.available_from <= t;
     const unlocked = !!db.prepare('SELECT 1 FROM unlocks WHERE user_id=? AND mock_id=?').get(userId, row.id);
@@ -153,7 +155,7 @@ export function makeFeatures({ db, now, settings, notifier, getMock, readResult,
     });
 
     // inbox: notifications plus live announcements for this student
-    const announcementsFor = (uid, t) => db.prepare('SELECT * FROM announcements WHERE active=1 AND (starts_at IS NULL OR starts_at<=?) AND (ends_at IS NULL OR ends_at>?) ORDER BY pinned DESC, id DESC LIMIT 60').all(t, t).filter((a) => inAudience(db, uid, a.audience || 'all', a.batch_id, t));
+    const announcementsFor = (uid, t) => db.prepare('SELECT * FROM announcements WHERE active=1 AND (starts_at IS NULL OR starts_at<=?) AND (ends_at IS NULL OR ends_at>?) ORDER BY pinned DESC, id DESC LIMIT 60').all(t, t).filter((a) => (a.institute_id == null || a.institute_id === (db.prepare('SELECT institute_id i FROM users WHERE id=?').get(uid)?.i ?? 1)) && inAudience(db, uid, a.audience || 'all', a.batch_id, t));
     const stateOf = (uid) => new Map(db.prepare('SELECT * FROM announcement_state WHERE user_id=?').all(uid).map((s) => [s.announcement_id, s]));
     const shape = (a) => ({ id: a.id, title: a.title || '', text: a.text, level: a.level, linkUrl: a.link_url || null, linkLabel: a.link_label || null, dismissible: a.dismissible !== 0, pinned: a.pinned === 1 });
     api.get('/announcements', (req, res) => {
@@ -280,6 +282,7 @@ export function makeFeatures({ db, now, settings, notifier, getMock, readResult,
     api.post('/batches/join', (req, res) => {
       const code = String(req.body?.code || '').trim().toUpperCase(); if (code.length < 4) return res.status(400).json({ error: 'Enter the batch code your teacher gave you' });
       const b = db.prepare('SELECT * FROM batches WHERE code=? AND archived=0').get(code); if (!b) return res.status(404).json({ error: 'No batch has that code. Check it with your teacher.' });
+      if ((b.institute_id ?? 1) !== (req.user.institute_id ?? 1)) return res.status(404).json({ error: 'No batch has that code. Check it with your teacher.' });
       const r = db.prepare('INSERT OR IGNORE INTO batch_members(batch_id,user_id,joined_at) VALUES (?,?,?)').run(b.id, req.user.id, now());
       res.json({ ok: true, joined: !!r.changes, batch: { id: b.id, name: b.name } });
     });

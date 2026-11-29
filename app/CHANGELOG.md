@@ -1,5 +1,10 @@
 # What's new in MockDesk
 
+## v38: Multiple institutes
+**Admin.** Settings > Institutes lets one install run several coaching brands. Each institute has its own students, staff, batches, announcements, name, colours, support email and web address. Mocks and the question bank are shared, and a mock can be switched off for an institute under "Who can take each mock". Give each institute a sign-up link (`/?i=bright`) or its own web address pointed at the same server.
+**Institute staff.** Put an existing account in charge of an institute (Admin or Staff). They see only that institute's students, attempts, batches and announcements, plus the mocks list and import. Pages that are not separated yet (analytics, messages, support, server tools, settings) stay with platform admins. Platform admins get a "Viewing" switch at the top of every admin page.
+**Students.** They sign up into the institute whose link or address they use and see its name and colours everywhere, including after signing in from another address. Batch codes and announcements work only inside their institute. Reminders, the daily brief, certificates' emails and sign-in codes use their institute's name.
+
 ## v37: Look and wording editor
 **Admin.** Settings has a new tab, Look and wording. **Look:** six ready-made looks (colour, corners and font in one click) plus your own brand colour, corner style (sharp, soft, round), font (clean, serif, friendly, typewriter), text size and whether new visitors start in light, dark or their device setting. A live preview of the student app updates as you change things. **Wording:** the text of the six reminders (practice, first mock, streak, mock opening, live mock closing, unfinished test) and the daily brief title and greeting. Tap a placeholder such as {days} to insert it, see a preview with sample values, and reset to the built-in text any time.
 **Students.** The look applies everywhere, including the dashboard's "Up next" card, which now follows the brand colour. Reminders use your wording on every channel.

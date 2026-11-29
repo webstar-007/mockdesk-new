@@ -4,7 +4,7 @@ import BrandMark from '../components/BrandMark.jsx';
 import PageNav from '../components/PageNav.jsx';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
-import { api } from '../lib/api.js';
+import { api, getInstituteScope, setInstituteScope } from '../lib/api.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { ToastHost, Loading } from './ui.jsx';
 
@@ -55,6 +55,7 @@ const Tricks = lazy(() => import('./Tricks.jsx'));
 const Help = lazy(() => import('./Help.jsx'));
 const Administrators = lazy(() => import('./Administrators.jsx'));
 const Appearance = lazy(() => import('./Appearance.jsx'));
+const Institutes = lazy(() => import('./Institutes.jsx'));
 const AuditPage = lazy(() => import('./Settings.jsx').then((m) => ({ default: m.AuditPage })));
 const Assignments = lazy(() => import('./Assignments.jsx'));
 import AlertBell from './AlertBell.jsx';
@@ -70,8 +71,25 @@ const HUBS = [
   { id: 'comms', label: 'Messages', icon: '📣', tabs: [['support', 'Support inbox'], ['desk', 'Doubt desk'], ['messages', 'Send a message'], ['announcements', 'Announcements'], ['notifications', 'Reminder rules']] },
   { id: 'server', label: 'Server', icon: '🖥', tabs: [['alerts', 'Alerts'], ['monitor', 'Monitoring'], ['tools', 'Server tools'], ['control', 'Control room'], ['security', 'Security'], ['abuse', 'Abuse and limits'], ['integrations', 'Integrations'], ['data', 'Data and backup']] },
   { id: 'help', label: 'Help', icon: '💬', tabs: [['help', 'Help']] },
-  { id: 'settings', label: 'Settings', icon: '⚙', tabs: [['settings', 'Site configuration'], ['appearance', 'Look and wording'], ['administrators', 'Administrators'], ['audit', 'Audit log']] },
+  { id: 'settings', label: 'Settings', icon: '⚙', tabs: [['settings', 'Site configuration'], ['appearance', 'Look and wording'], ['institutes', 'Institutes'], ['administrators', 'Administrators'], ['audit', 'Audit log']] },
 ];
+
+// Staff who run one institute only get these pages. Everything else is for people who run the whole platform.
+const SCOPED_TABS = ['', 'users', 'batches', 'import-students', 'mocks', 'attempts', 'announcements', 'help'];
+
+/** Shows which institute you are working in. Platform admins can switch; institute staff just see their own. */
+function InstituteBar({ ctx }) {
+  if (!ctx) return null;
+  if (ctx.scoped) return ctx.institute ? <div className="in-bar" role="status"><span>Working in <b>{ctx.institute.brand?.name || ctx.institute.name}</b>. You see only this institute's students.</span></div> : null;
+  if (ctx.institutes.length < 2) return null;
+  const cur = getInstituteScope(); const change = (e) => { setInstituteScope(e.target.value || null); location.reload(); };
+  return (
+    <div className="in-bar">
+      <label>Viewing <select aria-label="Institute to view" value={cur} onChange={change}><option value="">All institutes</option>{ctx.institutes.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+      {cur && <small className="muted">Students, batches and announcements show this institute only. Analytics, messages and server pages still cover everyone.</small>}
+    </div>
+  );
+}
 
 function AdminNav({ hubs }) {
   const loc = useLocation(); const parts = loc.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean); if (!parts.length) return null;
@@ -94,10 +112,11 @@ export default function AdminApp() {
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind(true); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   useEffect(() => { if (user?.role === 'admin' || user?.role === 'editor') { const f = () => api.get('/admin/reports?status=open').then((d) => setOpen(d.open ?? d.reports?.length ?? 0)).catch(() => {}); f(); window.addEventListener('ad-reports', f); const t = setInterval(f, 60000); return () => { window.removeEventListener('ad-reports', f); clearInterval(t); }; } }, [user]);
   useEffect(() => { if (user?.role !== 'admin' && user?.role !== 'editor') return undefined; const f = () => api.get('/admin/tickets?status=open').then((d) => setSup(d.counts?.open || 0)).catch(() => {}); f(); const t = setInterval(f, 60000); return () => clearInterval(t); }, [user?.role, loc.pathname]);
-  const editor = user?.role === 'editor';
+  const editor = user?.role === 'editor'; const scoped = user?.scopeInstitute != null; const [ctx, setCtx] = useState(null);
+  useEffect(() => { if (user?.role === 'admin' || user?.role === 'editor') api.get('/admin/context').then(setCtx).catch(() => {}); }, [user?.id]);
   if (user?.role !== 'admin' && !editor) return <Navigate to="/" replace />;
   const perms = editor ? user.perms || ['content'] : null;
-  const can = (k) => !editor || perms.includes(NAV_PERM[k]);
+  const can = (k) => (!scoped || SCOPED_TABS.includes(k)) && (!editor || perms.includes(NAV_PERM[k]));
   const hubs = HUBS.map((h) => ({ ...h, tabs: h.tabs.filter(([k]) => can(k)) })).filter((h) => h.tabs.length);
   const seg = loc.pathname.replace(/^\/admin\/?/, '').split('/')[0];
   const hubOf = (h) => h.tabs.some(([k]) => k === seg);
@@ -113,6 +132,7 @@ export default function AdminApp() {
       </aside>
       <main className="ad-main" id="main">
         <div className="ad-top"><button className="ad-find" onClick={() => setFind(true)} aria-label="Search everything"><span aria-hidden="true">🔍</span><span className="ad-find-t">Search users, mocks, questions…</span><kbd>Ctrl K</kbd></button><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Link className="btn btn-ghost btn-sm ad-help-btn" to={`/admin/help?from=${encodeURIComponent(loc.pathname)}`} aria-label="Open Help"><span aria-hidden="true">💬</span> Help</Link>{!editor && <AlertBell />}<ThemeToggle /><button className="btn btn-ghost btn-sm ad-out" onClick={logout}>Sign out</button></span></div>
+        <InstituteBar ctx={ctx} />
         <AdminNav hubs={hubs} />
         <HubTabs tabs={(hubs.find(hubOf) || { tabs: [] }).tabs} open={open} sup={sup} />
         <Suspense fallback={<Loading />}>
@@ -141,6 +161,7 @@ export default function AdminApp() {
             <Route path="alerts" element={<Alerts />} />
             <Route path="administrators" element={<Administrators />} />
             <Route path="appearance" element={<Appearance />} />
+            <Route path="institutes" element={<Institutes />} />
             <Route path="audit" element={<AuditPage />} />
             <Route path="team" element={<Navigate to="/admin/administrators" replace />} />
             <Route path="help" element={<Help />} />

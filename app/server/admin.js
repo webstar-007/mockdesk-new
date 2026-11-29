@@ -27,12 +27,16 @@ import { mountContent } from './content.js';
 import { matchesFor } from './lib/similar.js';
 import { sectionDef, allSectionKeys, allSections } from './lib/sections.js';
 import { TEMPLATES, cleanExam, BUILTIN_ID } from './lib/exams.js';
+import { mountInstitutes } from './instAdmin.js';
 import { permsOf, needFor, maskDeep, maskEmail, maskPhone, cleanPerms } from './lib/perms.js';
 import { Q_FIELDS, newId, loadQuestions, mockRow, parseMock, seedFromFiles } from './lib/catalog.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const UPLOAD_DIR = process.env.MOCKDESK_UPLOADS || path.join(ROOT, 'data', 'uploads');
 const IMG_RE = /^\/uploads\/[\w.-]+\.(png|jpe?g|webp|gif)$/i;
+// Pages an institute-level staff member may use. Everything else is for platform admins until it has been scoped.
+const SCOPED = [/^\/(overview|meta|help|context)$/, /^\/users(\.csv)?$/, /^\/users\/\d+(\/(signout|password))?$/, /^\/attempts(\.csv)?$/, /^\/attempts\/\d+$/, /^\/batches(\/|$)/, /^\/announcements(\/|$)/, /^\/students\/import(\/|$)/, /^\/mocks$/, /^\/mocks\/[^/]+$/];
+export const scopedOk = (method, path) => SCOPED.some((re) => re.test(path)) && (!/^\/mocks/.test(path) || method === 'GET');
 const DAY = 86400000;
 const round1 = (n) => Math.round(n * 10) / 10;
 const avg = (a) => (a.length ? round1(a.reduce((x, y) => x + y, 0) / a.length) : 0);
@@ -77,7 +81,7 @@ export function cleanQuestion(body, { partial = false, strictOptions = false } =
   return { section, q, errors };
 }
 
-export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn, drafter = null, db, now, invalidate, getMock, readResult, hashPw, settings, notifier, features, features2, runReminders, exams, mailer = null, jobs, metrics, controls, creds, live, otpSender, whatsapp = null }) {
+export function adminRouter({ institutes, ltKey, ltRouter, abuse, v24, tips, assign, exitFn, drafter = null, db, now, invalidate, getMock, readResult, hashPw, settings, notifier, features, features2, runReminders, exams, mailer = null, jobs, metrics, controls, creds, live, otpSender, whatsapp = null }) {
   const r = express.Router();
   // Admins can do everything. Staff (role "editor") get the content tools plus whatever permissions an admin ticked for them.
   r.use((req, res, next) => {
@@ -88,6 +92,18 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
     if (!req.can('contacts')) { const j = res.json.bind(res); res.json = (body) => j(maskDeep(body)); }
     return next();
   });
+  // Institutes. A staff member tied to one institute (scope_institute) only reaches the pages below, and only sees that institute's people.
+  // An admin who runs the whole platform can pick one institute to look at with the X-Institute-Scope header; with none picked they see everything.
+  r.use((req, res, next) => {
+    const own = req.user.scope_institute ?? null; let iid = own;
+    if (own == null) { const h = Number(req.headers['x-institute-scope']); if (Number.isInteger(h) && h > 0 && institutes.byId(h)) iid = h; }
+    req.iid = iid; req.scoped = own != null;
+    if (req.scoped && !scopedOk(req.method, req.path)) return res.status(403).json({ error: 'This page is for the people who run the whole platform.', code: 'PLATFORM_ONLY' });
+    return next();
+  });
+  mountInstitutes({ r, db, now, audit: (...a) => audit(...a), bad: (...a) => bad(...a), institutes });
+  const inInst = (req, row) => req.iid == null || (row?.institute_id ?? 1) === req.iid;
+  const idsOf = (req) => (req.iid == null ? null : (req._ids ||= new Set(db.prepare('SELECT id FROM users WHERE COALESCE(institute_id,1)=?').all(req.iid).map((x) => x.id))));
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   const audit = (req, action, target = '', detail = '') => db.prepare('INSERT INTO audit(at,admin_id,admin_name,action,target,detail) VALUES (?,?,?,?,?,?)').run(now(), req.user.id, req.user.name, action, String(target).slice(0, 200), String(detail).slice(0, 500));
   const page = (req, def = 25) => { const size = Math.max(5, Math.min(200, Number(req.query.size) || def)); const p = Math.max(1, Number(req.query.page) || 1); return { size, p, off: (p - 1) * size }; };
@@ -116,9 +132,10 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
   // ---------- overview ----------
   r.get('/overview', (req, res) => {
     const t = now();
-    const users = db.prepare("SELECT id, created_at, last_seen FROM users WHERE COALESCE(role,'student')='student'").all();
-    const att = db.prepare("SELECT user_id, mock_id, status, started_at FROM attempts WHERE mock_id!='practice'").all();
-    const b = briefs();
+    const ids = idsOf(req); const mine = (x) => !ids || ids.has(x.userId ?? x.user_id ?? x.id);
+    const users = db.prepare("SELECT id, created_at, last_seen FROM users WHERE COALESCE(role,'student')='student'").all().filter((u) => !ids || ids.has(u.id));
+    const att = db.prepare("SELECT user_id, mock_id, status, started_at FROM attempts WHERE mock_id!='practice'").all().filter((a) => !ids || ids.has(a.user_id));
+    const b = briefs().filter((x) => !ids || ids.has(x.userId));
     const mockRows = db.prepare("SELECT id, name, status FROM mocks WHERE id NOT IN ('pool','practice')").all();
     const popular = mockRows.map((m) => { const mine = b.filter((x) => x.mockId === m.id); return { id: m.id, name: m.name, status: m.status, attempts: att.filter((a) => a.mock_id === m.id).length, completed: mine.length, avgPct: avg(mine.map((x) => x.pct)) }; }).sort((a, c) => c.attempts - a.attempts);
     const qs = questionStats(); const flagged = [];
@@ -132,21 +149,21 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
       signups: { today: users.filter((u) => Date.parse(u.created_at) >= d0).length, yesterday: users.filter((u) => inR(Date.parse(u.created_at), d0 - DAY, d0)).length },
       finished: { today: b.filter((x) => x.submittedAt >= d0).length, yesterday: b.filter((x) => inR(x.submittedAt, d0 - DAY, d0)).length },
     };
-    const userMap = new Map(db.prepare("SELECT id, name, email, phone FROM users WHERE COALESCE(role,'student')='student'").all().map((u) => [u.id, u]));
+    const userMap = new Map(db.prepare("SELECT id, name, email, phone FROM users WHERE COALESCE(role,'student')='student'").all().filter((u) => !ids || ids.has(u.id)).map((u) => [u.id, u]));
     const best = new Map(); for (const x of b) { if (!userMap.has(x.userId)) continue; const o = best.get(x.userId); if (!o || x.score > o.score) best.set(x.userId, { score: x.score, max: x.max, pct: x.pct, n: 0 }); best.get(x.userId).n = (best.get(x.userId).n || 0) + 1; }
     const topStudents = [...best].sort((a, c) => c[1].score - a[1].score).slice(0, 5).map(([id, v]) => ({ id, name: userMap.get(id).name, score: v.score, max: v.max, pct: v.pct }));
     const hours = Array.from({ length: 24 }, () => 0); for (const a of att) if (t - a.started_at < 14 * DAY) hours[new Date(a.started_at).getHours()]++;
     const inactive7 = users.filter((u) => t - (u.last_seen || Date.parse(u.created_at)) > 7 * DAY).length;
     const neverStarted = users.filter((u) => !att.some((a) => a.user_id === u.id)).length;
-    const autoSub = db.prepare('SELECT COUNT(*) c FROM attempts WHERE auto_submitted=1').get().c;
+    const autoSub = db.prepare('SELECT user_id FROM attempts WHERE auto_submitted=1').all().filter((x) => !ids || ids.has(x.user_id)).length;
     res.json({
-      compare, topStudents, hours, health: { inactive7, neverStarted, autoSubmitted: autoSub, suspended: db.prepare("SELECT COUNT(*) c FROM users WHERE status='suspended'").get().c, questions: db.prepare("SELECT COUNT(*) c FROM questions WHERE mock_id NOT IN ('pool','practice')").get().c, bank: db.prepare("SELECT COUNT(*) c FROM questions").get().c },
+      compare, topStudents, hours, health: { inactive7, neverStarted, autoSubmitted: autoSub, suspended: db.prepare("SELECT id FROM users WHERE status='suspended'").all().filter((x) => !ids || ids.has(x.id)).length, questions: db.prepare("SELECT COUNT(*) c FROM questions WHERE mock_id NOT IN ('pool','practice')").get().c, bank: db.prepare("SELECT COUNT(*) c FROM questions").get().c },
       totals: { users: users.length, newToday: users.filter((u) => t - Date.parse(u.created_at) < DAY).length, newWeek: users.filter((u) => t - Date.parse(u.created_at) < 7 * DAY).length, active24h: users.filter((u) => u.last_seen && t - u.last_seen < DAY).length,
         attempts: att.length, completed: b.length, today: att.filter((a) => t - a.started_at < DAY).length, liveNow: att.filter((a) => a.status === 'in_progress' && t - a.started_at < 4 * 3600000).length,
         avgPct: avg(b.map((x) => x.pct)), avgAccuracy: avg(b.map((x) => x.accuracy)), openReports: db.prepare("SELECT COUNT(*) c FROM reports WHERE status='open'").get().c,
-        suspended: db.prepare("SELECT COUNT(*) c FROM users WHERE status='suspended'").get().c, mocksPublished: mockRows.filter((m) => m.status === 'published').length, mocksDraft: mockRows.filter((m) => m.status === 'draft').length },
+        suspended: db.prepare("SELECT id FROM users WHERE status='suspended'").all().filter((x) => !ids || ids.has(x.id)).length, mocksPublished: mockRows.filter((m) => m.status === 'published').length, mocksDraft: mockRows.filter((m) => m.status === 'draft').length },
       signups: series(users.map((u) => Date.parse(u.created_at)), 30), attempts: series(att.map((a) => a.started_at), 30), popular, flagged: flaggedRows,
-      recent: db.prepare("SELECT a.id, a.status, a.started_at, a.mock_id, u.name, u.email FROM attempts a JOIN users u ON u.id=a.user_id WHERE a.mock_id!='practice' ORDER BY a.started_at DESC LIMIT 8").all().map((x) => ({ ...x, mockName: mockRows.find((m) => m.id === x.mock_id)?.name || x.mock_id })),
+      recent: db.prepare("SELECT a.id, a.status, a.started_at, a.mock_id, u.name, u.email, u.institute_id FROM attempts a JOIN users u ON u.id=a.user_id WHERE a.mock_id!='practice' ORDER BY a.started_at DESC LIMIT 200").all().filter((x) => inInst(req, x)).slice(0, 8).map((x) => ({ ...x, mockName: mockRows.find((m) => m.id === x.mock_id)?.name || x.mock_id })),
     });
   });
 
@@ -155,7 +172,7 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
     const q = String(req.query.q || '').trim().toLowerCase();
     const bm = new Map(); for (const x of briefs()) { const o = bm.get(x.userId) || { n: 0, sum: 0, best: 0 }; o.n++; o.sum += x.pct; o.best = Math.max(o.best, x.score); bm.set(x.userId, o); }
     const started = new Map(db.prepare("SELECT user_id, COUNT(*) n, MAX(started_at) last FROM attempts WHERE mock_id!='practice' GROUP BY user_id").all().map((x) => [x.user_id, x]));
-    let rows = db.prepare('SELECT * FROM users').all().map((u) => ({ ...userRow(u), started: started.get(u.id)?.n || 0, lastAttempt: started.get(u.id)?.last || null, completed: bm.get(u.id)?.n || 0, avgPct: bm.get(u.id) ? round1(bm.get(u.id).sum / bm.get(u.id).n) : null, best: bm.get(u.id)?.best ?? null }));
+    let rows = db.prepare('SELECT * FROM users').all().filter((u) => inInst(req, u)).map((u) => ({ ...userRow(u), started: started.get(u.id)?.n || 0, lastAttempt: started.get(u.id)?.last || null, completed: bm.get(u.id)?.n || 0, avgPct: bm.get(u.id) ? round1(bm.get(u.id).sum / bm.get(u.id).n) : null, best: bm.get(u.id)?.best ?? null }));
     if (q) rows = rows.filter((u) => [u.name, u.email, u.phone].some((x) => x && String(x).toLowerCase().includes(q)));
     if (req.query.role) rows = rows.filter((u) => u.role === req.query.role);
     if (req.query.status) rows = rows.filter((u) => u.status === req.query.status);
@@ -178,7 +195,7 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
   });
   r.get('/users/:id', (req, res) => {
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
-    if (!u) return bad(res, 'User not found', 404);
+    if (!u || !inInst(req, u)) return bad(res, 'User not found', 404);
     const rows = db.prepare('SELECT * FROM attempts WHERE user_id=? ORDER BY started_at DESC').all(u.id);
     const names = new Map(db.prepare('SELECT id, name FROM mocks').all().map((m) => [m.id, m.name]));
     const secAgg = {}, topicAgg = {}; const attempts = []; const trend = [];
@@ -202,8 +219,9 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
   });
   r.patch('/users/:id', (req, res) => {
     const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
-    if (!u) return bad(res, 'User not found', 404);
+    if (!u || !inInst(req, u)) return bad(res, 'User not found', 404);
     const { name, role, status, confirm, note, perms } = req.body || {};
+    if (req.scoped && (role !== undefined || perms !== undefined)) return bad(res, 'Roles and staff access are managed by the people who run the platform.', 403, { code: 'PLATFORM_ONLY' });
     if (note !== undefined) { db.prepare('UPDATE users SET admin_note=? WHERE id=?').run(String(note).slice(0, 600), u.id); audit(req, 'user_note', u.email || u.phone); }
     const self = u.id === req.user.id;
     if (name !== undefined) { const n = String(name).trim().slice(0, 80); if (!n) return bad(res, 'Name cannot be empty'); db.prepare('UPDATE users SET name=? WHERE id=?').run(n, u.id); audit(req, 'user_rename', u.email || u.phone, `${u.name} → ${n}`); }
@@ -226,15 +244,15 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
     }
     res.json({ user: userRow(db.prepare('SELECT * FROM users WHERE id=?').get(u.id)) });
   });
-  r.post('/users/:id/signout', (req, res) => { const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id); if (!u) return bad(res, 'User not found', 404); const c = db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id).changes; audit(req, 'user_signout', u.email || u.phone, `${c} sessions`); res.json({ ok: true, sessions: Number(c) }); });
+  r.post('/users/:id/signout', (req, res) => { const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id); if (!u || !inInst(req, u)) return bad(res, 'User not found', 404); const c = db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id).changes; audit(req, 'user_signout', u.email || u.phone, `${c} sessions`); res.json({ ok: true, sessions: Number(c) }); });
   r.post('/users/:id/password', (req, res) => {
-    const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id); if (!u) return bad(res, 'User not found', 404);
+    const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id); if (!u || !inInst(req, u)) return bad(res, 'User not found', 404);
     const pw = String(req.body?.password || ''); if (pw.length < limitsOf(settings).minPassword) return bad(res, `Password must be at least ${limitsOf(settings).minPassword} characters`);
     const salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?, hash=? WHERE id=?').run(salt, hashPw(pw, salt), u.id); db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
     audit(req, 'user_password_reset', u.email || u.phone); res.json({ ok: true });
   });
   r.delete('/users/:id', (req, res) => {
-    const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id); if (!u) return bad(res, 'User not found', 404);
+    const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id); if (!u || !inInst(req, u)) return bad(res, 'User not found', 404);
     if (u.id === req.user.id) return bad(res, 'You cannot delete your own account');
     if (req.body?.confirm !== (u.email || u.phone)) return bad(res, 'Type the user’s email to confirm deletion', 400, { code: 'CONFIRM' });
     eraseUser(db, u.id);
@@ -246,7 +264,7 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
     const q = String(req.query.q || '').trim().toLowerCase();
     const bm = new Map(briefs().map((b) => [b.id, b]));
     const names = new Map(db.prepare('SELECT id, name FROM mocks').all().map((m) => [m.id, m.name]));
-    let rows = db.prepare('SELECT a.id, a.user_id, a.mock_id, a.status, a.started_at, a.submitted_at, a.auto_submitted, u.name uname, u.email, u.phone FROM attempts a JOIN users u ON u.id=a.user_id WHERE a.mock_id!=\'practice\'').all().map((a) => { const b = bm.get(a.id); return { id: a.id, userId: a.user_id, user: a.uname, email: a.email || a.phone, mockId: a.mock_id, mockName: names.get(a.mock_id) || a.mock_id, status: a.status, startedAt: a.started_at, submittedAt: a.submitted_at, auto: !!a.auto_submitted, score: b?.score ?? null, max: b?.max ?? null, pct: b?.pct ?? null, accuracy: b?.accuracy ?? null, timeSec: b?.timeSec ?? null, qualified: b?.qualified ?? null }; });
+    let rows = db.prepare('SELECT a.id, a.user_id, a.mock_id, a.status, a.started_at, a.submitted_at, a.auto_submitted, u.name uname, u.email, u.phone FROM attempts a JOIN users u ON u.id=a.user_id WHERE a.mock_id!=\'practice\'').all().filter((a) => !idsOf(req) || idsOf(req).has(a.user_id)).map((a) => { const b = bm.get(a.id); return { id: a.id, userId: a.user_id, user: a.uname, email: a.email || a.phone, mockId: a.mock_id, mockName: names.get(a.mock_id) || a.mock_id, status: a.status, startedAt: a.started_at, submittedAt: a.submitted_at, auto: !!a.auto_submitted, score: b?.score ?? null, max: b?.max ?? null, pct: b?.pct ?? null, accuracy: b?.accuracy ?? null, timeSec: b?.timeSec ?? null, qualified: b?.qualified ?? null }; });
     if (req.query.mock) rows = rows.filter((x) => x.mockId === req.query.mock);
     if (req.query.status) rows = rows.filter((x) => x.status === req.query.status);
     if (q) rows = rows.filter((x) => [x.user, x.email].some((s) => s && String(s).toLowerCase().includes(q)));
@@ -266,12 +284,12 @@ export function adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn,
   });
   r.get('/attempts/:id', (req, res) => {
     const a = db.prepare('SELECT * FROM attempts WHERE id=?').get(req.params.id); if (!a) return bad(res, 'Attempt not found', 404);
-    const u = db.prepare('SELECT * FROM users WHERE id=?').get(a.user_id);
+    const u = db.prepare('SELECT * FROM users WHERE id=?').get(a.user_id); if (!inInst(req, u)) return bad(res, 'Attempt not found', 404);
     const mock = db.prepare('SELECT name FROM mocks WHERE id=?').get(a.mock_id);
     if (a.status !== 'submitted' || !a.result) return res.json({ user: userRow(u), status: a.status, mockName: mock?.name, startedAt: a.started_at, segmentIndex: a.segment_index });
     res.json({ user: userRow(u), status: 'submitted', result: readResult(a), auto: !!a.auto_submitted });
   });
-  r.delete('/attempts/:id', (req, res) => { const a = db.prepare('SELECT id FROM attempts WHERE id=?').get(req.params.id); if (!a) return bad(res, 'Attempt not found', 404); db.prepare('DELETE FROM attempts WHERE id=?').run(a.id); audit(req, 'attempt_delete', a.id); bust(); res.json({ ok: true }); });
+  r.delete('/attempts/:id', (req, res) => { const a = db.prepare('SELECT id, user_id FROM attempts WHERE id=?').get(req.params.id); if (!a || !inInst(req, db.prepare('SELECT institute_id FROM users WHERE id=?').get(a.user_id))) return bad(res, 'Attempt not found', 404); db.prepare('DELETE FROM attempts WHERE id=?').run(a.id); audit(req, 'attempt_delete', a.id); bust(); res.json({ ok: true }); });
 
   // ---------- exams (patterns) ----------
   const examOut = (d) => ({ ...d, mocks: db.prepare("SELECT COUNT(*) c FROM mocks WHERE exam_id=? AND id NOT IN ('pool','practice')").get(d.id).c, published: db.prepare("SELECT COUNT(*) c FROM mocks WHERE exam_id=? AND status='published'").get(d.id).c, total: d.sections.filter((s) => !s.qualifying).reduce((a, s) => a + s.questions * s.marks, 0), questions: d.sections.reduce((a, s) => a + s.questions, 0), minutes: d.timing === 'overall' ? d.minutes : d.sections.reduce((a, s) => a + (s.minutes || 0), 0) });

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { api } from './api.js';
+import { api, rememberInstitute } from './api.js';
+import { refreshSite } from './site.js';
 import { pendingRef, clearRef, pendingBatch, clearBatch } from './capture.js';
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
@@ -11,6 +12,7 @@ export function AuthProvider({ children }) {
     api.get('/config').then(setConfig).catch(() => {});
     api.get('/me').then((r) => { setUser(r.user); setViewAs(r.viewAs || null); }).catch(() => setUser(null));
   }, []);
+  useEffect(() => { if (user && user.role === 'student' && user.instituteSlug && rememberInstitute(user.instituteSlug)) refreshSite(); }, [user]);
   // Once signed in, drop the saved invite codes and join a batch if the student arrived by a batch link.
   useEffect(() => {
     if (!user || user.role !== 'student') return;

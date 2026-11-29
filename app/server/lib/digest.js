@@ -38,7 +38,7 @@ export function digestRunner({ db, notifier }) {
     const ref = `digest:${dayKey(t)}`; const have = new Set(db.prepare('SELECT user_id FROM notifications WHERE ref=?').all(ref).map((x) => x.user_id));
     const ids = db.prepare(`SELECT u.id, u.notify_prefs FROM users u WHERE ${students} AND EXISTS (SELECT 1 FROM attempts a WHERE a.user_id=u.id AND a.submitted_at>?) LIMIT 20000`).all(t - 7 * DAY).filter((u) => !have.has(u.id) && prefsOf(u).digest !== false);
     const rule = { eligible: ids.length, sent: 0 }; if (dryRun) return { digest: rule };
-    await notifier.pool(ids, 8, async (u) => { const m = buildDigest(db, u.id, t, notifier.siteName()); if (!m) { rule.eligible--; return; } const r = await notifier.notify(u.id, { kind: 'digest', ref, title: m.title, body: m.body, link: '/', channels }); if (!r.duplicate && !r.skipped) rule.sent++; });
+    await notifier.pool(ids, 8, async (u) => { const m = buildDigest(db, u.id, t, notifier.siteName(u.id)); if (!m) { rule.eligible--; return; } const r = await notifier.notify(u.id, { kind: 'digest', ref, title: m.title, body: m.body, link: '/', channels }); if (!r.duplicate && !r.skipped) rule.sent++; });
     return { digest: rule };
   };
 }
@@ -108,7 +108,7 @@ export function dailyRunner({ db, notifier, settings = null }) {
     const ids = db.prepare(`SELECT u.id, u.notify_prefs FROM users u WHERE ${students} AND EXISTS (SELECT 1 FROM attempts a WHERE a.user_id=u.id AND a.started_at>?) LIMIT 20000`).all(t - 30 * DAY).filter((u) => !have.has(u.id) && prefsOf(u).digest !== false);
     const rule = { eligible: ids.length, sent: 0 }; if (dryRun) return { daily: rule };
     const ch = { ...channels, whatsapp: !!(channels?.whatsapp && d.whatsapp), email: !!(channels?.email && d.email) };
-    await notifier.pool(ids, 8, async (u) => { const m = buildDaily(db, u.id, t, notifier.siteName(), settings); const r = await notifier.notify(u.id, { kind: 'daily', ref, title: m.title, body: m.body, link: '/', channels: ch, capped: false }); if (!r.duplicate && !r.skipped) rule.sent++; });
+    await notifier.pool(ids, 8, async (u) => { const m = buildDaily(db, u.id, t, notifier.siteName(u.id), settings); const r = await notifier.notify(u.id, { kind: 'daily', ref, title: m.title, body: m.body, link: '/', channels: ch, capped: false }); if (!r.duplicate && !r.skipped) rule.sent++; });
     return { daily: rule };
   };
 }

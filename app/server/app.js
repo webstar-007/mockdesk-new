@@ -6,6 +6,7 @@ import compression from 'compression';
 import { permsOf } from './lib/perms.js';
 import { recordError, recentErrors } from './lib/health.js';
 import { makeAbuse } from './lib/abuse.js';
+import { makeInstitutes } from './lib/institutes.js';
 import { makeControlsCache, makeMetrics, makeJobs, ipBlocked, emailAllowed, FEATURE_PATHS, FEATURE_NAMES, featureOnFor, featuresFor } from './lib/controls.js';
 import { runBackup } from './ops.js';
 import { answerDoubt } from './lib/doubts.js';
@@ -133,7 +134,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
 
   // ---------- auth ----------
   const cookieOf = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
-  const publicUser = (u) => ({ perms: u.role === 'editor' ? permsOf(u) : undefined, role: u.role || 'student', id: u.id, name: u.name, email: u.email, phone: u.phone || null, targetScore: u.target_score, examDate: u.exam_date, createdAt: u.created_at });
+  const publicUser = (u) => ({ perms: u.role === 'editor' ? permsOf(u) : undefined, scopeInstitute: u.scope_institute ?? null, instituteId: u.institute_id ?? 1, instituteSlug: institutes.byId(u.institute_id ?? 1)?.slug || 'main', role: u.role || 'student', id: u.id, name: u.name, email: u.email, phone: u.phone || null, targetScore: u.target_score, examDate: u.exam_date, createdAt: u.created_at });
   const logLogin = (req, userId, ok, who, note = '') => { try {
     const m = /otp/.test(req?.path || '') ? 'code' : /register/.test(req?.path || '') ? 'sign-up' : 'password';
     db.prepare('INSERT INTO login_log(at,user_id,who,ok,method,ip,ua,note) VALUES (?,?,?,?,?,?,?,?)').run(now(), userId || null, String(who || '').slice(0, 120), ok ? 1 : 0, m, req?.ip || null, String(req?.headers?.['user-agent'] || '').slice(0, 160), note.slice(0, 120));
@@ -159,7 +160,8 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
     req.user = row; req.sid = sid; next();
   }
   if (process.env.MOCKDESK_TRUST_PROXY) app.set('trust proxy', 1); // set when a proxy such as Caddy or Nginx sits in front
-  const api = express.Router(); const ltRouter = express.Router(); app.use('/api/lt', ltRouter); // key-protected routes for load tests run from an admin's laptop
+  const institutes = makeInstitutes({ db, settings });
+  const api = express.Router(); api.use((req, res, next) => { req.institute = institutes.resolve(req); next(); }); const ltRouter = express.Router(); app.use('/api/lt', ltRouter); // key-protected routes for load tests run from an admin's laptop
   const signupBlock = (email) => { const c = controls(); if (c.maintenance.mode === 'hard') return 'The site is under maintenance. Please try again later.'; if (!c.signups.open) return c.signups.message || 'New sign-ups are closed right now.'; if (email && !emailAllowed(email, c)) return c.signups.message || `Sign-ups are limited to ${c.signups.domains.map((d) => '@' + d).join(', ')} email addresses.`; return ''; };
   const attempts = new Map(); // simple in-memory rate limit for auth
   const limited = (req, res) => {
@@ -181,7 +183,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
     { const e = signupBlock(mail); if (e) return res.status(403).json({ error: e, code: 'SIGNUPS_CLOSED' }); }
     if (db.prepare('SELECT 1 FROM users WHERE email=?').get(mail)) return res.status(409).json({ error: 'An account with this email already exists' });
     const salt = crypto.randomBytes(16).toString('hex'); const hashed = await hashPwAsync(password, salt);
-    let r; try { r = db.prepare('INSERT INTO users(name,email,salt,hash,created_at) VALUES (?,?,?,?,?)').run(String(name).trim().slice(0, 80), mail, salt, hashed, iso(now())); } catch { return res.status(409).json({ error: 'An account with this email already exists' }); }
+    let r; try { r = db.prepare('INSERT INTO users(name,email,salt,hash,created_at,institute_id) VALUES (?,?,?,?,?,?)').run(String(name).trim().slice(0, 80), mail, salt, hashed, iso(now()), req.institute.id); } catch { return res.status(409).json({ error: 'An account with this email already exists' }); }
     features.applyReferral(Number(r.lastInsertRowid), req.body?.ref);
     promote(); startSession(res, Number(r.lastInsertRowid), req.body?.remember !== false);
     res.status(201).json({ user: publicUser(db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid)) });
@@ -210,7 +212,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
     const fresh = !row || t - row.window_start > 3600000; const count = fresh ? 0 : row.sent_count;
     if (count >= limitsOf(settings).otpPerHour) return res.status(429).json({ error: 'Too many codes requested. Try again in an hour.', code: 'HOURLY' });
     const code = newCode(), salt = crypto.randomBytes(16).toString('hex');
-    try { await otpSender({ channel, to: id, code, brand: notifier.siteName() }); }
+    try { await otpSender({ channel, to: id, code, brand: req.institute?.id > 1 ? (req.institute.brand?.name || req.institute.name) : notifier.siteName() }); }
     catch (e) { console.error('OTP delivery failed:', e.message); recordError('otp', e.message); return res.status(e.code === 'OTP_NOT_CONFIGURED' ? 503 : 502).json({ error: e.code === 'OTP_NOT_CONFIGURED' ? 'Code delivery is not set up on this server' : 'Could not send the code. Try again shortly.' }); }
     db.prepare('INSERT OR REPLACE INTO otps(key,salt,code_hash,expires_at,wrong,sent_at,window_start,sent_count) VALUES (?,?,?,?,0,?,?,?)').run(key, salt, hashCode(code, salt), t + limitsOf(settings).otpMinutes * 60000, t, fresh ? t : row.window_start, count + 1);
     const exists = !!db.prepare(`SELECT 1 FROM users WHERE ${channel === 'email' ? 'email' : 'phone'}=?`).get(id);
@@ -237,7 +239,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
     db.prepare('UPDATE otps SET code_hash=?, expires_at=0 WHERE key=?').run('', key); // single use
     if (!u) {
       const name = given;
-      const r = db.prepare(`INSERT INTO users(name,${col},created_at) VALUES (?,?,?)`).run(name || 'Student', id, iso(now()));
+      const r = db.prepare(`INSERT INTO users(name,${col},created_at,institute_id) VALUES (?,?,?,?)`).run(name || 'Student', id, iso(now()), req.institute.id);
       u = db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid); isNew = true; features.applyReferral(u.id, req.body?.ref);
     }
     if (u.status === 'suspended') return res.status(403).json({ error: 'This account has been suspended. Contact the administrator.', code: 'SUSPENDED' });
@@ -268,7 +270,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
   let pubCache = { at: 0, body: null };
   mountSharePublic(api, { db, now }); v24.mountPublic(api);
   setTimezone(limitsOf(settings).timezone);
-  api.get('/public/site', (req, res) => { const s = siteOf(settings); res.setHeader('Cache-Control', 'public, max-age=60'); res.json({ name: s.name, tagline: s.tagline, heroTitle: s.heroTitle, heroText: s.heroText, supportEmail: s.supportEmail, supportPhone: s.supportPhone, disclaimer: s.disclaimer, faq: s.faq, logoUrl: s.logoUrl, accent: s.accent, theme: s.theme, footerText: s.footerText, minPassword: limitsOf(settings).minPassword, maintenance: controls().maintenance.mode, maintenanceMessage: controls().maintenance.message, signupsOpen: controls().signups.open, signupDomains: controls().signups.domains, features: controls().features }); });
+  api.get('/public/site', (req, res) => { const s = institutes.siteFor(req.institute); res.setHeader('Vary', 'Host, X-Institute'); res.setHeader('Cache-Control', 'public, max-age=60'); res.json({ name: s.name, tagline: s.tagline, heroTitle: s.heroTitle, heroText: s.heroText, supportEmail: s.supportEmail, supportPhone: s.supportPhone, disclaimer: s.disclaimer, faq: s.faq, logoUrl: s.logoUrl, accent: s.accent, theme: s.theme, footerText: s.footerText, institute: s.institute, minPassword: limitsOf(settings).minPassword, maintenance: controls().maintenance.mode, maintenanceMessage: controls().maintenance.message, signupsOpen: controls().signups.open, signupDomains: controls().signups.domains, features: controls().features }); });
   api.get('/public/overview', (req, res) => {
     if (!pubCache.body || Date.now() - pubCache.at > 60000) {
       const mocks = [];
@@ -594,7 +596,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
       const result = readResult(a);
       const prevSame = db.prepare("SELECT id, result FROM attempts WHERE user_id=? AND mock_id=? AND status='submitted' AND submitted_at<? ORDER BY submitted_at DESC").get(req.user.id, a.mock_id, a.submitted_at ?? Infinity);
       const brief = (r) => { const x = readResult(r).summary; return { score: x.score, accuracy: x.accuracy, timeTakenSec: x.timeTakenSec }; };
-      const doc = buildReportPdf({ brand: notifier.siteName(), user: req.user, result, config: { sections: examConfig.sections, segments: examConfig.segments }, compare: { previousSameMock: prevSame ? brief(prevSame) : null }, community: null, scope: req.query.scope === 'all' ? 'all' : 'mistakes' });
+      const doc = buildReportPdf({ brand: notifier.siteName(req.user.id), user: req.user, result, config: { sections: examConfig.sections, segments: examConfig.segments }, compare: { previousSameMock: prevSame ? brief(prevSame) : null }, community: null, scope: req.query.scope === 'all' ? 'all' : 'mistakes' });
       const safe = String(result.attempt.mockName).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${notifier.siteName().replace(/[^\w]+/g, '-')}-${safe}-${req.query.scope === 'all' ? 'full-solutions' : 'report'}.pdf"`);
@@ -662,7 +664,7 @@ export function createApp(db, { allowIncomplete = process.env.MOCKDESK_ALLOW_INC
   jobs.reg('backup', 'Database backup', 'every 10 min (runs when due)', () => { const b = runBackup({ db, now, settings }); return b ? `Saved ${b.name}` : 'Not due yet'; });
   jobs.reg('assignments', 'Assignment reminders', 'every 10 min', async () => `Sent ${await assign.run()} reminder(s)`);
   jobs.reg('cleanup', 'Tidy expired sign-ins and codes', 'every 10 min', () => { const t = now(); db.prepare('DELETE FROM sessions WHERE expires_at<?').run(t); db.prepare("DELETE FROM otps WHERE expires_at<? AND expires_at>0").run(t - 86400000); db.prepare('DELETE FROM login_log WHERE at<?').run(t - 90 * 86400000); });
-  api.use('/admin', (req, res, next) => (['admin', 'editor'].includes(req.user.role) ? next() : res.status(403).json({ error: 'Admin access only' })), adminRouter({ ltKey, ltRouter, abuse, v24, tips, assign, exitFn, drafter, db, now, invalidate, getMock, readResult, hashPw, iso, settings, notifier, features, features2, exams, runReminders: runRem, mailer, jobs, metrics, controls, creds, live, otpSender, whatsapp }));
+  api.use('/admin', (req, res, next) => (['admin', 'editor'].includes(req.user.role) ? next() : res.status(403).json({ error: 'Admin access only' })), adminRouter({ institutes, ltKey, ltRouter, abuse, v24, tips, assign, exitFn, drafter, db, now, invalidate, getMock, readResult, hashPw, iso, settings, notifier, features, features2, exams, runReminders: runRem, mailer, jobs, metrics, controls, creds, live, otpSender, whatsapp }));
 
   api.use((req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', api);

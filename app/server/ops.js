@@ -71,23 +71,34 @@ export function mountOps({ r, db, now, audit, bad, results, settings, notifier, 
     return { rows: out };
   }
   const summarize = (rows) => ({ total: rows.length, new: rows.filter((x) => x.status === 'new').length, exists: rows.filter((x) => x.status === 'exists').length, invalid: rows.filter((x) => x.status === 'invalid').length });
+  // Institutes: imported people join the institute you are working in. Someone who already belongs to another institute is refused, and so is another institute's batch.
+  const fence = (req, out) => {
+    const target = req.iid ?? (Number(req.body?.batchId) ? (db.prepare('SELECT institute_id i FROM batches WHERE id=?').get(Number(req.body.batchId))?.i ?? 1) : 1); out.target = target;
+    for (const x of out.rows) {
+      if (x.status === 'invalid') continue;
+      const bi = x.batchId ? (db.prepare('SELECT institute_id i FROM batches WHERE id=?').get(x.batchId)?.i ?? 1) : target;
+      const ui = x.userId ? (db.prepare('SELECT institute_id i FROM users WHERE id=?').get(x.userId)?.i ?? 1) : target;
+      if (bi !== target) { x.status = 'invalid'; x.reason = 'That batch belongs to another institute'; } else if (ui !== target) { x.status = 'invalid'; x.reason = 'This person belongs to another institute'; }
+    }
+    return out;
+  };
   r.post('/students/import/preview', (req, res) => {
-    const out = readRows(req.body?.csv, Number(req.body?.batchId) || null); if (out.error) return bad(res, out.error);
+    const out = readRows(req.body?.csv, Number(req.body?.batchId) || null); if (out.error) return bad(res, out.error); fence(req, out);
     res.json({ summary: summarize(out.rows), rows: out.rows.slice(0, 500) });
   });
   r.post('/students/import', async (req, res) => {
-    const out = readRows(req.body?.csv, Number(req.body?.batchId) || null); if (out.error) return bad(res, out.error);
+    const out = readRows(req.body?.csv, Number(req.body?.batchId) || null); if (out.error) return bad(res, out.error); fence(req, out);
     const invite = !!req.body?.invite; let created = 0, added = 0, invited = 0; const t = now();
     for (const x of out.rows) {
       if (x.status === 'invalid') continue;
       let uid = x.userId;
       if (x.status === 'new') {
-        try { uid = Number(db.prepare('INSERT INTO users(name,email,phone,role,created_at) VALUES (?,?,?,?,?)').run(x.name, x.email, x.phone, 'student', new Date(t).toISOString()).lastInsertRowid); created++; x.userId = uid; }
+        try { uid = Number(db.prepare('INSERT INTO users(name,email,phone,role,created_at,institute_id) VALUES (?,?,?,?,?,?)').run(x.name, x.email, x.phone, 'student', new Date(t).toISOString(), out.target).lastInsertRowid); created++; x.userId = uid; }
         catch { x.status = 'invalid'; x.reason = 'Could not create this account'; continue; }
       }
       if (x.batchId && uid) added += Number(db.prepare('INSERT OR IGNORE INTO batch_members(batch_id,user_id,joined_at) VALUES (?,?,?)').run(x.batchId, uid, t).changes);
       if (invite && x.status === 'new' && x.email) {
-        const r2 = await notifier.notify(uid, { kind: 'invite', title: `Welcome to ${notifier.siteName()}`, body: `${x.name}, you have been added to ${notifier.siteName()}${x.batchName && !x.batchName.includes('not found') ? ` (${x.batchName})` : ''}. Open the site and sign in with ${x.email}. We will email you a one-time code.`, link: '/', ref: `invite:${uid}`, channels: { inapp: false, push: false, email: true, whatsapp: false }, capped: false });
+        const r2 = await notifier.notify(uid, { kind: 'invite', title: `Welcome to ${notifier.siteName(uid)}`, body: `${x.name}, you have been added to ${notifier.siteName(uid)}${x.batchName && !x.batchName.includes('not found') ? ` (${x.batchName})` : ''}. Open the site and sign in with ${x.email}. We will email you a one-time code.`, link: '/', ref: `invite:${uid}`, channels: { inapp: false, push: false, email: true, whatsapp: false }, capped: false });
         if (r2?.email === 'sent') invited++;
       }
     }

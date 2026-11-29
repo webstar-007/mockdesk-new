@@ -143,5 +143,10 @@ export function createNotifier({ db, now, settings, mailer = null, pusher = null
   }
   /** Run `fn` over items a few at a time so one slow mail server does not stall everything. */
   async function pool(items, size, fn) { let i = 0; const run = async () => { while (i < items.length) { const k = items[i++]; await fn(k); } }; await Promise.all(Array.from({ length: Math.min(size, items.length) }, run)); }
-  return { siteName: () => siteOf(settings).name, notify, pool, token, tokenOk, unsubUrl, sig, sigOk, trackedPath, waCfg, get hasMailer() { return on(mailer); }, hasPush: !!pusher, get hasWhatsApp() { return on(whatsapp); }, get whatsappProvider() { return on(whatsapp) ? whatsapp.provider || null : null; }, emailDailyCap, publicKey: pusher ? () => pusher.publicKey() : undefined };
+  /** The name students see. With a user id it is that student's institute's name. */
+  const siteName = (uid) => {
+    const base = siteOf(settings).name; if (!uid) return base;
+    try { const i = db.prepare('SELECT i.id, i.name, i.brand FROM users u JOIN institutes i ON i.id=COALESCE(u.institute_id,1) WHERE u.id=?').get(uid); if (!i || i.id === 1) return base; let b = {}; try { b = JSON.parse(i.brand || '{}'); } catch { /* none */ } return b.name || i.name || base; } catch { return base; }
+  };
+  return { siteName, notify, pool, token, tokenOk, unsubUrl, sig, sigOk, trackedPath, waCfg, get hasMailer() { return on(mailer); }, hasPush: !!pusher, get hasWhatsApp() { return on(whatsapp); }, get whatsappProvider() { return on(whatsapp) ? whatsapp.provider || null : null; }, emailDailyCap, publicKey: pusher ? () => pusher.publicKey() : undefined };
 }

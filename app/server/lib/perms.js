@@ -26,6 +26,7 @@ const CONTENT = /^\/(meta|upload|search|coverage|import\/parse)$|^\/(mocks|quest
 export function needFor(method, path) {
   const get = method === 'GET' || method === 'HEAD';
   if (/^\/mocks\/[^/]+\/leaderboard$/.test(path)) return 'students';
+  if (path === '/context') return 'content';
   if (CONTENT.test(path)) return 'content';
   if (/^\/(users\.csv|attempts\.csv|export)(\/|$)/.test(path)) return 'data';
   if (/^\/(announcements|messages|notifications)(\/|$)/.test(path) || (method === 'POST' && path === '/cohorts/nudge')) return 'messages';

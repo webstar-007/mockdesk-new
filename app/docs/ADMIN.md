@@ -251,3 +251,10 @@ Settings > Administrators > Roles. Add a role with a name, an optional note and 
 
 ## Look and wording (v37)
 Settings > Look and wording. **Look** is stored in `site.theme` (`radius`, `font`, `scale`, `mode`) beside the brand colour in `site.accent`; pick a ready-made look or set each part. "Starts in" applies only to people who never chose light or dark. **Wording** overrides the built-in text of a message; stored under `wording` in settings as `{ key: { title, body } }`. Placeholders are listed under each message; an unknown placeholder is refused when you save. Text you leave unchanged keeps following the built-in wording.
+
+## Multiple institutes (v38)
+Settings > Institutes (platform admins only). **Add an institute** with a name, short name (used in `/?i=short-name`), optional web address and its own name, tagline, colour and support email; empty boxes follow the main site. A student belongs to the institute whose link or address they signed up on and keeps it. Email addresses are unique across the whole install, so one email cannot be in two institutes.
+**Staff.** Under an institute, add an existing account as Admin or Staff. They are tied to that institute (`users.scope_institute`) and can only use: dashboard, students, attempts, batches, import, announcements, the mocks list and help. Everything else returns "for the people who run the whole platform".
+**Switching.** Platform admins see a Viewing menu. Choosing an institute sends `X-Institute-Scope` and limits the students, attempts, batches, announcements and dashboard figures. Analytics, messages, support and server pages always cover everyone.
+**Mocks.** Questions and mocks are shared. "Who can take each mock" hides a mock from chosen institutes; a hidden mock is not listed and cannot be started.
+**Data.** `institutes` table; `users.institute_id`, `users.scope_institute`, `batches.institute_id`, `announcements.institute_id` (empty = every institute), `mocks.institutes` (empty = all). Existing data belongs to the main institute.

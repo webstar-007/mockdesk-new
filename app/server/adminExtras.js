@@ -25,8 +25,8 @@ export async function broadcastDue({ db, notifier, now }) {
   for (const a of due) {
     db.prepare('UPDATE announcements SET broadcast_at=? WHERE id=?').run(t, a.id);
     const ways = String(a.notify).split(',');
-    const ids = audienceIds(db, a.audience || 'all', a.batch_id, t);
-    await notifier.pool(ids, 8, async (id) => { await notifier.notify(id, { kind: 'announcement', title: a.title || notifier.siteName(), body: a.text, link: a.link_url || '/', ref: `ann:${a.id}`, channels: { inapp: false, push: ways.includes('push'), email: ways.includes('email') }, capped: false }); sent++; });
+    const ids = audienceIds(db, a.audience || 'all', a.batch_id, t, 100000, a.institute_id ?? null);
+    await notifier.pool(ids, 8, async (id) => { await notifier.notify(id, { kind: 'announcement', title: a.title || notifier.siteName(id), body: a.text, link: a.link_url || '/', ref: `ann:${a.id}`, channels: { inapp: false, push: ways.includes('push'), email: ways.includes('email') }, capped: false }); sent++; });
   }
   return sent;
 }
@@ -67,11 +67,15 @@ export function mountAdminExtras({ r, db, now, audit, bad, results, settings, no
     const notifyArr = b.notify !== undefined ? (Array.isArray(b.notify) ? b.notify : []).filter((x) => ['push', 'email'].includes(x)) : String(base.notify || '').split(',').filter(Boolean);
     return { v: { text, title: b.title !== undefined ? String(b.title).trim().slice(0, 80) : base.title || '', level, audience, batch_id: batchId, link_url: link || null, link_label: link ? String(b.linkLabel !== undefined ? b.linkLabel : base.link_label || 'Open').trim().slice(0, 30) || 'Open' : null, starts_at: startsAt, ends_at: endsAt, pinned: b.pinned !== undefined ? (b.pinned ? 1 : 0) : base.pinned || 0, dismissible: b.dismissible !== undefined ? (b.dismissible ? 1 : 0) : base.dismissible ?? 1, notify: notifyArr.join(','), active: b.active !== undefined ? (b.active ? 1 : 0) : base.active ?? 1 } };
   };
-  r.get('/announcements', (req, res) => { const t = now(); res.json({ audiences: AUDIENCES.map(([key, label]) => ({ key, label })), batches: db.prepare('SELECT id, name FROM batches WHERE archived=0 ORDER BY name').all(), pushReady: notifier.hasPush, emailReady: notifier.hasMailer, announcements: db.prepare('SELECT * FROM announcements ORDER BY pinned DESC, id DESC LIMIT 100').all().map((a) => annOut(a, t)) }); });
-  r.get('/announcements/audience', (req, res) => res.json({ count: audienceCount(db, String(req.query.audience || 'all'), req.query.batchId, now()) }));
+  // Institutes: an announcement or batch belongs to one institute; staff tied to an institute cannot reach another's.
+  r.use('/announcements/:id', (req, res, next) => { const a = db.prepare('SELECT institute_id FROM announcements WHERE id=?').get(req.params.id); if (a && req.iid != null && a.institute_id !== req.iid) return bad(res, 'Not found', 404); return next(); });
+  r.use('/batches/:id', (req, res, next) => { const b = db.prepare('SELECT institute_id FROM batches WHERE id=?').get(req.params.id); if (b && req.iid != null && (b.institute_id ?? 1) !== req.iid) return bad(res, 'Batch not found', 404); return next(); });
+  r.get('/announcements', (req, res) => { const t = now(); res.json({ audiences: AUDIENCES.map(([key, label]) => ({ key, label })), batches: db.prepare('SELECT id, name, institute_id FROM batches WHERE archived=0 ORDER BY name').all().filter((b) => req.iid == null || (b.institute_id ?? 1) === req.iid), pushReady: notifier.hasPush, emailReady: notifier.hasMailer, announcements: db.prepare('SELECT * FROM announcements ORDER BY pinned DESC, id DESC LIMIT 300').all().filter((a) => req.iid == null || a.institute_id === req.iid).slice(0, 100).map((a) => annOut(a, t)) }); });
+  r.get('/announcements/audience', (req, res) => res.json({ count: audienceCount(db, String(req.query.audience || 'all'), req.query.batchId, now(), req.iid) }));
   r.post('/announcements', async (req, res) => {
     const x = readAnn(req.body || {}); if (x.error) return bad(res, x.error); const v = x.v;
     const id = Number(db.prepare('INSERT INTO announcements(text,level,active,created_at,title,link_url,link_label,audience,batch_id,starts_at,ends_at,pinned,dismissible,notify,created_by,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(v.text, v.level, v.active, now(), v.title, v.link_url, v.link_label, v.audience, v.batch_id, v.starts_at, v.ends_at, v.pinned, v.dismissible, v.notify, req.user.name, now()).lastInsertRowid);
+    if (req.iid != null) db.prepare('UPDATE announcements SET institute_id=? WHERE id=?').run(req.iid, id);
     audit(req, 'announcement_add', v.title || v.text.slice(0, 60));
     let sent = 0; try { sent = await broadcastDue({ db, notifier, now }); } catch { /* sends are best effort */ }
     res.status(201).json({ ok: true, id, notified: sent });
@@ -86,6 +90,7 @@ export function mountAdminExtras({ r, db, now, audit, bad, results, settings, no
   r.post('/announcements/:id/duplicate', (req, res) => {
     const a = db.prepare('SELECT * FROM announcements WHERE id=?').get(req.params.id); if (!a) return bad(res, 'Not found', 404);
     const id = Number(db.prepare('INSERT INTO announcements(text,level,active,created_at,title,link_url,link_label,audience,batch_id,pinned,dismissible,notify,created_by,updated_at) VALUES (?,?,0,?,?,?,?,?,?,?,?,?,?,?)').run(a.text, a.level, now(), a.title, a.link_url, a.link_label, a.audience, a.batch_id, a.pinned, a.dismissible, a.notify, req.user.name, now()).lastInsertRowid);
+    db.prepare('UPDATE announcements SET institute_id=? WHERE id=?').run(a.institute_id ?? null, id);
     audit(req, 'announcement_duplicate', String(a.id)); res.status(201).json({ ok: true, id });
   });
   r.delete('/announcements/:id', (req, res) => { db.prepare('DELETE FROM announcement_state WHERE announcement_id=?').run(req.params.id); db.prepare('DELETE FROM announcements WHERE id=?').run(req.params.id); audit(req, 'announcement_delete', req.params.id); res.json({ ok: true }); });
@@ -150,11 +155,11 @@ export function mountAdminExtras({ r, db, now, audit, bad, results, settings, no
   // ---------- batches ----------
   const batchRow = (id) => db.prepare('SELECT * FROM batches WHERE id=?').get(id);
   const teachersOf = (id) => db.prepare('SELECT u.id, u.name, u.email, u.phone FROM batch_teachers bt JOIN users u ON u.id=bt.user_id WHERE bt.batch_id=? ORDER BY u.name').all(id);
-  r.get('/batches', (req, res) => res.json({ batches: db.prepare('SELECT * FROM batches ORDER BY archived, name').all().map((b) => ({ id: b.id, name: b.name, code: b.code, archived: !!b.archived, createdAt: b.created_at, students: db.prepare('SELECT COUNT(*) c FROM batch_members WHERE batch_id=?').get(b.id).c, teachers: teachersOf(b.id) })) }));
+  r.get('/batches', (req, res) => res.json({ batches: db.prepare('SELECT * FROM batches ORDER BY archived, name').all().filter((b) => req.iid == null || (b.institute_id ?? 1) === req.iid).map((b) => ({ id: b.id, name: b.name, code: b.code, archived: !!b.archived, createdAt: b.created_at, students: db.prepare('SELECT COUNT(*) c FROM batch_members WHERE batch_id=?').get(b.id).c, teachers: teachersOf(b.id) })) }));
   r.post('/batches', (req, res) => {
     const name = String(req.body?.name || '').trim().slice(0, 80); if (!name) return bad(res, 'Give the batch a name');
     let code = newCode(); while (db.prepare('SELECT 1 FROM batches WHERE code=?').get(code)) code = newCode();
-    const id = Number(db.prepare('INSERT INTO batches(name,code,created_at,created_by,archived) VALUES (?,?,?,?,0)').run(name, code, now(), req.user.name).lastInsertRowid);
+    const id = Number(db.prepare('INSERT INTO batches(name,code,created_at,created_by,archived,institute_id) VALUES (?,?,?,?,0,?)').run(name, code, now(), req.user.name, req.iid ?? 1).lastInsertRowid);
     audit(req, 'batch_create', name); res.status(201).json({ id, code });
   });
   r.patch('/batches/:id', (req, res) => {
@@ -175,9 +180,10 @@ export function mountAdminExtras({ r, db, now, audit, bad, results, settings, no
     if (!em && !ph) return bad(res, 'Enter the teacher’s email or mobile number');
     let u = db.prepare(`SELECT * FROM users WHERE ${em ? 'email' : 'phone'}=?`).get(em || ph);
     if (u && ['admin', 'editor'].includes(u.role)) return bad(res, 'That person is an admin or editor. Use a separate account for teaching.');
+    if (u && (u.institute_id ?? 1) !== (b.institute_id ?? 1)) return bad(res, 'That person belongs to another institute.');
     if (!u) {
       const name = String(req.body?.name || '').trim().slice(0, 80) || (em ? em.split('@')[0] : 'Teacher');
-      const id = Number(db.prepare(`INSERT INTO users(name,${em ? 'email' : 'phone'},role,created_at) VALUES (?,?,?,?)`).run(name, em || ph, 'teacher', new Date(now()).toISOString()).lastInsertRowid);
+      const id = Number(db.prepare(`INSERT INTO users(name,${em ? 'email' : 'phone'},role,created_at,institute_id) VALUES (?,?,?,?,?)`).run(name, em || ph, 'teacher', new Date(now()).toISOString(), b.institute_id ?? 1).lastInsertRowid);
       u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
     } else if (u.role !== 'teacher') db.prepare("UPDATE users SET role='teacher' WHERE id=?").run(u.id);
     db.prepare('INSERT OR IGNORE INTO batch_teachers(batch_id,user_id) VALUES (?,?)').run(b.id, u.id);
@@ -192,8 +198,8 @@ export function mountAdminExtras({ r, db, now, audit, bad, results, settings, no
     let added = 0, already = 0; const notFound = [];
     for (const it of items) {
       const em = normEmail(it), ph = em ? null : normPhone(it); if (!em && !ph) { notFound.push(it); continue; }
-      const u = db.prepare(`SELECT id, role FROM users WHERE ${em ? 'email' : 'phone'}=?`).get(em || ph);
-      if (!u || (u.role && u.role !== 'student')) { notFound.push(it); continue; }
+      const u = db.prepare(`SELECT id, role, institute_id FROM users WHERE ${em ? 'email' : 'phone'}=?`).get(em || ph);
+      if (!u || (u.role && u.role !== 'student') || (u.institute_id ?? 1) !== (b.institute_id ?? 1)) { notFound.push(it); continue; }
       const x = db.prepare('INSERT OR IGNORE INTO batch_members(batch_id,user_id,joined_at) VALUES (?,?,?)').run(b.id, u.id, now()); x.changes ? added++ : already++;
     }
     audit(req, 'batch_students_add', `${b.name}: +${added}`); res.json({ added, already, notFound });

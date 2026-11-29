@@ -37,7 +37,7 @@ export default function Overview() {
           <p>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}. {t.today ? `${t.today} test${t.today > 1 ? 's' : ''} started in the last 24 hours.` : 'No tests started yet today.'}</p>
           <span className="dash-live" role="status"><i aria-hidden="true" />{t.liveNow} in a test now · {t.active24h} active today</span>
         </div>
-        <div className="dash-act"><Link className="btn pri" to="/admin/mocks">＋ New mock</Link><Link className="btn" to="/admin/messages">📣 Send message</Link><button className="btn" onClick={reload}>↻ Refresh</button></div>
+        <div className="dash-act">{user?.scopeInstitute == null && <><Link className="btn pri" to="/admin/mocks">＋ New mock</Link><Link className="btn" to="/admin/messages">📣 Send message</Link></>}<button className="btn" onClick={reload}>↻ Refresh</button></div>
       </section>
 
       {ac?.items?.length > 0 && (
@@ -75,7 +75,7 @@ export default function Overview() {
 
         <div className="dash-col">
           <section className="card"><h3>Quick actions</h3>
-            <div className="dash-qa"><Link to="/admin/mocks">🗂 New mock</Link><Link to="/admin/bank">❓ Add question</Link><Link to="/admin/import-students">📋 Import students</Link><Link to="/admin/announcements">📢 Announce</Link><Link to="/admin/live">🟢 Live tests</Link><Link to="/admin/data">💾 Back up now</Link></div></section>
+            <div className="dash-qa">{user?.scopeInstitute == null && <><Link to="/admin/mocks">🗂 New mock</Link><Link to="/admin/bank">❓ Add question</Link></>}<Link to="/admin/import-students">📋 Import students</Link><Link to="/admin/announcements">📢 Announce</Link>{user?.scopeInstitute == null && <><Link to="/admin/live">🟢 Live tests</Link><Link to="/admin/data">💾 Back up now</Link></>}</div></section>
           <section className="card"><div className="dash-sec-h"><h3>Recent activity</h3><Link to="/admin/attempts" className="small">All</Link></div>
             {d.recent.length ? <ul className="ad-timeline">{d.recent.slice(0, 6).map((a) => <li key={a.id}><div><Link to={`/admin/attempts/${a.id}`}><b>{a.name}</b></Link> {a.status === 'submitted' ? 'finished' : 'started'} <b>{a.mockName}</b><br /><small className="muted">{ago(a.started_at)}</small></div></li>)}</ul> : <p className="muted">No tests taken yet.</p>}</section>
           <section className="card"><h3>Top students</h3>
