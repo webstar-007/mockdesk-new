@@ -1,5 +1,9 @@
 # What's new in MockDesk
 
+## v41: Admin polish and bug sweep
+Box edges in the admin area are darker with a light shadow, so cards, tables and tabs stand apart from the page. Dashboard columns are balanced (the practise-hours chart moved under the mock table), the Quick actions tiles are equal height, and stat cards share one height. Table rows are an even height with soft striping, and pagers line up. Control room sections now have a gap between them, the Save button no longer overlaps a card, and the blocked-address hint reads on one line. Mock cards line up their sections. On Administrators, the "Who can do what" table is full width with readable names, and Roles and Team rules sit side by side. Chart date labels no longer run off the left edge, and the quick-actions tab is smaller on phones so it does not cover text.
+**Bug sweep.** Added 9 checks (server/test/audit41.test.js) for access control, double submits, bad input and removing an institute. No server bugs found. Fixed two display slips: the "Needs your attention" rows lost their coloured left edge, and their Open link was hard to read in dark mode.
+
 ## v40: Share card for your week and score gain
 **Students.** On the dashboard, under Your journey, "Share my progress" makes a picture to post on WhatsApp or Instagram. **My week** shows tests finished, a bar for each of the last seven days, days practised, best score, accuracy and the gain over earlier weeks. **My score gain** shows marks gained from the first mock to the best, with both bars. The score gain card appears once there is a real gain. The picture is drawn on the student's device, carries their sign-up link and code, and shows the first name only if they tick the box. It never includes email or phone. The existing result card is unchanged.
 

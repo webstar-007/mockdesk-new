@@ -14,7 +14,7 @@ function Switches({ d, reload }) {
   };
   const m = c.maintenance.mode;
   return (
-    <>
+    <div className="cr-stack">
       <section className={`card cr-maint m-${m}`}>
         <h3>Maintenance mode</h3>
         <p className="small muted">Use this before an update or while fixing a problem. Admins and staff can always sign in.</p>
@@ -47,11 +47,11 @@ function Switches({ d, reload }) {
       </section>
       <section className="card">
         <h3>Blocked network addresses</h3>
-        <label className="ad-field">One per line. Use <code>1.2.3.4</code> or <code>1.2.3.*</code> for a range.<textarea rows={3} value={ips} onChange={(e) => setIps(e.target.value)} placeholder="203.0.113.7" /></label>
+        <label className="ad-field"><span>One per line. Use <code>1.2.3.4</code> or <code>1.2.3.*</code> for a range.</span><textarea rows={3} value={ips} onChange={(e) => setIps(e.target.value)} placeholder="203.0.113.7" /></label>
         <p className="small muted">Your address is {d.yourIp || 'unknown'}. You cannot block it.</p>
       </section>
       <div className="cr-save"><button className="btn btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save controls'}</button></div>
-    </>
+    </div>
   );
 }
 

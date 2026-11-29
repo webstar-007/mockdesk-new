@@ -182,11 +182,11 @@ export default function Administrators() {
       )}
 
       <div className="ad-grid g2" style={{ marginTop: 14, alignItems: 'start' }}>
-        <div style={{ display: 'grid', gap: 14, minWidth: 0 }}><RolesCard key={JSON.stringify(d.roles)} d={d} reload={reload} /><Rules key={JSON.stringify(d.config)} d={d} reload={reload} /></div>
-        <section className="card">
+        <div className="pm-two"><RolesCard key={JSON.stringify(d.roles)} d={d} reload={reload} /><Rules key={JSON.stringify(d.config)} d={d} reload={reload} /></div>
+        <section className="card" style={{ gridColumn: '1 / -1', minWidth: 0 }}>
           <h3 style={{ marginTop: 0 }}>Who can do what</h3>
           <div style={{ overflowX: 'auto' }}><table className="ad-table"><thead><tr><th>Access</th>{d.presets.map((p) => <th key={p.key}>{p.label}</th>)}<th>Admin</th></tr></thead>
-            <tbody>{Object.entries(d.perms).map(([k, t]) => <tr key={k}><td><b>{k}</b><br /><small className="muted">{t}</small></td>{d.presets.map((p) => <td key={p.key}>{p.perms.includes(k) ? '✓' : '–'}</td>)}<td>✓</td></tr>)}</tbody></table></div>
+            <tbody>{Object.entries(d.perms).map(([k, t]) => <tr key={k}><td className="pm-key"><b>{k.charAt(0).toUpperCase() + k.slice(1)}</b><br /><small className="muted">{t}</small></td>{d.presets.map((p) => <td key={p.key}>{p.perms.includes(k) ? '✓' : '–'}</td>)}<td>✓</td></tr>)}</tbody></table></div>
           <details style={{ marginTop: 10 }}><summary className="small">Advanced: the admins.txt file</summary>
             <p className="small">You can also list emails or mobile numbers in <code>{d.file.path}</code>, one per line (add the word <code>editor</code> for staff). People listed there get access the next time they sign in. Removing a line later does not take access away; use Remove access here.</p>
             {d.file.listed.length ? <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{d.file.listed.map((x) => <li key={x.contact}>{x.contact} ({x.role})</li>)}</ul> : <p className="small muted">Nothing listed yet.</p>}
