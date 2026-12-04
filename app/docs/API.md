@@ -188,3 +188,6 @@ Load test v28: `GET/PUT /admin/loadtest/limits` (PUT `{reset:true}` restores def
 
 ## v40
 - No new endpoints. The progress card uses `GET /attempts` and `GET /referral`; the numbers are worked out in the browser (`src/lib/progressFacts.js`).
+
+## v43
+- `GET /admin/side` returns `{ online, inTest, newToday }`. Online means a student seen in the last 5 minutes; newToday is sign-ups in the last 24 hours. Institute staff get their own institute's numbers. Allowed for any staff with the content permission.

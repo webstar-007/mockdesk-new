@@ -67,13 +67,31 @@ export function Dialog({ title, onClose, children, wide }) {
   return <div className="modal-back" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}><div className={`modal ad-modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}><div className="ad-modal-head"><h2>{title}</h2><button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button></div>{children}</div></div>;
 }
 
-/** Daily bars (signups, attempts) or any [{label, n}] series with rich hover. */
-export function Bars({ data, unit = '', tone = 'brand', height = 120, every = 5, title }) {
-  const mx = Math.max(1, ...data.map((d) => d.n));
+const niceTop = (mx) => { if (mx <= 4) return Math.max(1, Math.ceil(mx)); const p = 10 ** Math.floor(Math.log10(mx)); const f = mx / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString() : String(Math.round(n * 10) / 10));
+
+/** Bars for any [{label, short?, n, rows?}] series: y-axis with gridlines, the peak marked, an average line, a one-line summary and a clear empty state. */
+export function Bars({ data, unit = '', tone = 'brand', height = 120, every = 5, title, sum = true, empty = 'Nothing happened in this period.', summary = true }) {
+  const mx = Math.max(0, ...data.map((d) => d.n)); const top = niceTop(mx); const total = data.reduce((a, d) => a + d.n, 0); const avg = data.length ? total / data.length : 0;
+  const peak = mx > 0 ? data.findIndex((d) => d.n === mx) : -1;
+  const ticks = top <= 4 ? Array.from({ length: top + 1 }, (_, k) => k) : [0, top / 2, top];
+  const showAvg = total > 0 && data.length >= 7 && avg > 0;
   return (
-    <div className="ad-bars" style={{ height }} role="img" aria-label={`${title || 'Chart'}: ${data.map((d) => `${d.label} ${d.n}`).join(', ')}`}>
-      {data.map((d, i) => <div key={i} className="ad-bar" tabIndex={0} {...tip({ t: title, v: `${d.label}`, tone, rows: [[unit || 'Count', d.n]] })}><i className={`t-${tone}`} style={{ height: `${Math.max(d.n ? 6 : 2, (d.n / mx) * 100)}%` }} /><em>{i % every === 0 ? d.short ?? d.label : ''}</em></div>)}
-    </div>
+    <figure className={`bx t-${tone}`} aria-label={title}>
+      <div className="bx-plot" style={{ height }}>
+        <div className="bx-y" aria-hidden="true">{[...ticks].reverse().map((t) => <span key={t} style={{ bottom: `${(t / top) * 100}%` }}>{fmt(t)}</span>)}</div>
+        <div className="bx-area" role="img" aria-label={`${title || 'Chart'}: ${data.map((d) => `${d.label} ${d.n}`).join(', ')}`}>
+          {ticks.map((t) => <i key={t} className="bx-grid" style={{ bottom: `${(t / top) * 100}%` }} aria-hidden="true" />)}
+          {showAvg && <i className="bx-avg" style={{ bottom: `${(avg / top) * 100}%` }} aria-hidden="true" title={`Average ${fmt(avg)}`} />}
+          <div className="bx-bars">
+            {data.map((d, i) => <div key={i} className={`bx-bar ${i === peak ? 'pk' : ''}`} tabIndex={0} {...tip({ t: title, v: `${d.label}`, tone, rows: d.rows || [[unit || 'Count', d.n]] })}><span style={{ height: `${d.n ? Math.max(4, (d.n / top) * 100) : 0}%` }}>{i === peak && data.length > 3 && <b className="bx-v">{fmt(d.n)}</b>}</span></div>)}
+          </div>
+          {total === 0 && <p className="bx-empty">{empty}</p>}
+        </div>
+      </div>
+      <div className="bx-x" aria-hidden="true"><span className="bx-pad" />{data.map((d, i) => <span key={i}>{i % every === 0 ? d.short ?? d.label : ''}</span>)}</div>
+      {summary && total > 0 && data.length >= 5 && <figcaption className="bx-sum">{sum && <span>Total <b>{fmt(total)}</b></span>}<span>{data.length >= 7 && <i className="bx-key" aria-hidden="true" />}Average <b>{fmt(avg)}</b>{unit === 'ms' ? ' ms' : ''}</span><span>Highest <b>{fmt(mx)}{unit === 'ms' ? ' ms' : ''}</b> on {data[peak].label}</span></figcaption>}
+    </figure>
   );
 }
 export const dayLabel = (d) => ({ label: new Date(d.day + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }), short: new Date(d.day + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }), n: d.n });

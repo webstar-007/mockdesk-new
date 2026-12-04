@@ -1,5 +1,19 @@
 # What's new in MockDesk
 
+## v43: Smarter admin sidebar
+- **Live strip** at the top: students in a test now, students online, new sign-ups today. It pulses green while tests are running and opens Live tests. Refreshes every 30 seconds while the tab is open.
+- **Sections expand in place.** Tap the arrow beside a section to see its pages without leaving where you are. Your choices are remembered.
+- **Badges** on sections and pages: open student reports, open support tickets, tests running now, new students today.
+- **Pin pages** with the star (up to 6); they sit at the top. **Recent** shows the last pages you opened.
+- **Filter box** to find a page by name; Enter opens the first match.
+- **Slim mode** shrinks the bar to icons with name tooltips and keeps badges as small dots. Remembered per person.
+- **Shortcuts:** `g` then `d`, `s`, `t`, `q`, `i`, `m`, `v`, `h` or `e` jumps to a section; `/` filters; `[` slims the bar; `?` lists them. They do not run while you type in a box.
+- **Footer:** open the student site in a new tab, shortcut list, sign out.
+- Phones keep the simple top bar. Institute staff see numbers for their own institute only.
+
+## v42: Better charts
+Every bar chart in the admin area (dashboard trend, hourly activity, analytics, live tests, monitoring) now has a y-axis with gridlines, the highest bar labelled, a dashed average line, and a one-line summary (total, average, highest and when). Empty charts say so in words instead of showing flat dashes, and a chart with no errors says "No server errors in this period. Good." The score distribution is now a proper chart with score bands and the average. The signup funnel shows the share of signups at each step. The unused "Viewing as" institute bar code and styles were removed.
+
 ## v41: Admin polish and bug sweep
 Box edges in the admin area are darker with a light shadow, so cards, tables and tabs stand apart from the page. Dashboard columns are balanced (the practise-hours chart moved under the mock table), the Quick actions tiles are equal height, and stat cards share one height. Table rows are an even height with soft striping, and pagers line up. Control room sections now have a gap between them, the Save button no longer overlaps a card, and the blocked-address hint reads on one line. Mock cards line up their sections. On Administrators, the "Who can do what" table is full width with readable names, and Roles and Team rules sit side by side. Chart date labels no longer run off the left edge, and the quick-actions tab is smaller on phones so it does not cover text.
 **Bug sweep.** Added 9 checks (server/test/audit41.test.js) for access control, double submits, bad input and removing an institute. No server bugs found. Fixed two display slips: the "Needs your attention" rows lost their coloured left edge, and their Open link was hard to read in dark mode.

@@ -4,7 +4,7 @@ import BrandMark from '../components/BrandMark.jsx';
 import PageNav from '../components/PageNav.jsx';
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
-import { api, getInstituteScope, setInstituteScope } from '../lib/api.js';
+import { api } from '../lib/api.js';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { ToastHost, Loading } from './ui.jsx';
 
@@ -59,6 +59,7 @@ const Institutes = lazy(() => import('./Institutes.jsx'));
 const AuditPage = lazy(() => import('./Settings.jsx').then((m) => ({ default: m.AuditPage })));
 const Assignments = lazy(() => import('./Assignments.jsx'));
 import AlertBell from './AlertBell.jsx';
+import Sidebar from './Sidebar.jsx';
 import QuickActions from '../components/QuickActions.jsx';
 
 // Eight hubs instead of thirty tabs. Each hub groups related pages; every page keeps its own address.
@@ -76,20 +77,6 @@ const HUBS = [
 
 // Staff who run one institute only get these pages. Everything else is for people who run the whole platform.
 const SCOPED_TABS = ['', 'users', 'batches', 'import-students', 'mocks', 'attempts', 'announcements', 'help'];
-
-/** Shows which institute you are working in. Platform admins can switch; institute staff just see their own. */
-function InstituteBar({ ctx }) {
-  if (!ctx) return null;
-  if (ctx.scoped) return ctx.institute ? <div className="in-bar" role="status"><span>Working in <b>{ctx.institute.brand?.name || ctx.institute.name}</b>. You see only this institute's students.</span></div> : null;
-  if (ctx.institutes.length < 2) return null;
-  const cur = getInstituteScope(); const change = (e) => { setInstituteScope(e.target.value || null); location.reload(); };
-  return (
-    <div className="in-bar">
-      <label>Viewing <select aria-label="Institute to view" value={cur} onChange={change}><option value="">All institutes</option>{ctx.institutes.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
-      {cur && <small className="muted">Students, batches and announcements show this institute only. Analytics, messages and server pages still cover everyone.</small>}
-    </div>
-  );
-}
 
 function AdminNav({ hubs }) {
   const loc = useLocation(); const parts = loc.pathname.replace(/^\/admin\/?/, '').split('/').filter(Boolean); if (!parts.length) return null;
@@ -112,27 +99,18 @@ export default function AdminApp() {
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setFind(true); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   useEffect(() => { if (user?.role === 'admin' || user?.role === 'editor') { const f = () => api.get('/admin/reports?status=open').then((d) => setOpen(d.open ?? d.reports?.length ?? 0)).catch(() => {}); f(); window.addEventListener('ad-reports', f); const t = setInterval(f, 60000); return () => { window.removeEventListener('ad-reports', f); clearInterval(t); }; } }, [user]);
   useEffect(() => { if (user?.role !== 'admin' && user?.role !== 'editor') return undefined; const f = () => api.get('/admin/tickets?status=open').then((d) => setSup(d.counts?.open || 0)).catch(() => {}); f(); const t = setInterval(f, 60000); return () => clearInterval(t); }, [user?.role, loc.pathname]);
-  const editor = user?.role === 'editor'; const scoped = user?.scopeInstitute != null; const [ctx, setCtx] = useState(null);
-  useEffect(() => { if (user?.role === 'admin' || user?.role === 'editor') api.get('/admin/context').then(setCtx).catch(() => {}); }, [user?.id]);
+  const editor = user?.role === 'editor'; const scoped = user?.scopeInstitute != null;
   if (user?.role !== 'admin' && !editor) return <Navigate to="/" replace />;
   const perms = editor ? user.perms || ['content'] : null;
   const can = (k) => (!scoped || SCOPED_TABS.includes(k)) && (!editor || perms.includes(NAV_PERM[k]));
   const hubs = HUBS.map((h) => ({ ...h, tabs: h.tabs.filter(([k]) => can(k)) })).filter((h) => h.tabs.length);
   const seg = loc.pathname.replace(/^\/admin\/?/, '').split('/')[0];
   const hubOf = (h) => h.tabs.some(([k]) => k === seg);
-  
   return (
     <div className="ad">
-      <aside className="ad-side">
-        <Link to="/admin" className="ad-brand"><BrandMark /><span>{site.name}<small>{editor ? 'Staff' : 'Admin'}</small></span></Link>
-        <nav className="ad-nav" aria-label="Admin">
-          {hubs.map((h) => <Link key={h.id} to={`/admin${h.tabs[0][0] ? '/' + h.tabs[0][0] : ''}`} className={hubOf(h) ? 'active' : ''} aria-current={hubOf(h) ? 'page' : undefined}><span className="ico" aria-hidden="true">{h.icon}</span>{h.label}{h.id === 'questions' && open > 0 && <span className="cnt">{open}</span>}</Link>)}
-        </nav>
-        <div className="ad-side-foot"><span>Signed in as <b>{user.name}</b><br /><small>{user.email}</small></span><button className="btn btn-ghost btn-sm" onClick={logout} style={{ color: '#fff', borderColor: 'rgba(255,255,255,.3)', background: 'transparent' }}>Sign out</button></div>
-      </aside>
+      <Sidebar hubs={hubs} seg={seg} open={open} sup={sup} user={user} editor={editor} logout={logout} brand={<BrandMark />} siteName={site.name} />
       <main className="ad-main" id="main">
         <div className="ad-top"><button className="ad-find" onClick={() => setFind(true)} aria-label="Search everything"><span aria-hidden="true">🔍</span><span className="ad-find-t">Search users, mocks, questions…</span><kbd>Ctrl K</kbd></button><span style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Link className="btn btn-ghost btn-sm ad-help-btn" to={`/admin/help?from=${encodeURIComponent(loc.pathname)}`} aria-label="Open Help"><span aria-hidden="true">💬</span> Help</Link>{!editor && <AlertBell />}<ThemeToggle /><button className="btn btn-ghost btn-sm ad-out" onClick={logout}>Sign out</button></span></div>
-        <InstituteBar ctx={ctx} />
         <AdminNav hubs={hubs} />
         <HubTabs tabs={(hubs.find(hubOf) || { tabs: [] }).tabs} open={open} sup={sup} />
         <Suspense fallback={<Loading />}>

@@ -264,3 +264,6 @@ Settings > Look and wording > Test screen sets `site.theme.examLook` (`clean` or
 
 ## Progress share card (v40)
 Students see "Share my progress" on the dashboard once they have finished a test. It draws a week card or a score gain card in the browser, using the site name and brand colour, plus the student's referral link and code. Nothing is stored or sent to the server beyond the existing referral lookup.
+
+## Admin sidebar (v43)
+The left bar shows live numbers (students in a test, online, new today), expandable sections, badges, pinned and recent pages, a page filter, a slim icon mode and keyboard shortcuts (press ? to list them). Pins, recent pages, open sections and slim mode are stored in the browser per person (`md-ad-<id>-*`), so they follow the person on that device, not the account.

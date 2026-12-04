@@ -28,11 +28,11 @@ export default function Monitoring() {
         <Stat icon="🧠" label="Memory used by the app" value={mb(d.rss)} sub={`${mb(d.freeMem)} free of ${mb(d.totalMem)}`} />
       </div>
       <div className="ad-grid g2" style={{ marginBottom: 14 }}>
-        <section className="card"><h3>Requests per minute</h3><Bars data={series} unit="Requests" height={130} every={every} title="Requests per minute" /></section>
-        <section className="card"><h3>Slow requests (95th percentile, ms)</h3><Bars data={slow} unit="ms" tone="warn" height={130} every={every} title="Response time" /></section>
+        <section className="card"><h3>Requests per minute</h3><Bars data={series} unit="Requests" sum={false} empty="No requests in this period." height={150} every={every} title="Requests per minute" /></section>
+        <section className="card"><h3>Slow requests (95th percentile, ms)</h3><Bars data={slow} unit="ms" tone="warn" sum={false} empty="No requests in this period." height={150} every={every} title="Response time" /></section>
       </div>
       <div className="ad-grid g2" style={{ marginBottom: 14 }}>
-        <section className="card"><h3>Server errors per minute</h3><Bars data={errs} unit="Errors" tone="bad" height={100} every={every} title="Server errors" /></section>
+        <section className="card"><h3>Server errors per minute</h3><Bars data={errs} unit="Errors" tone="bad" empty="No server errors in this period. Good." height={120} every={every} title="Server errors" /></section>
         <section className="card"><h3>Right now</h3>
           <ul className="plain" style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
             <li>New sign-ups in 24 hours: <b>{L.signups24}</b></li><li>Tests submitted in the last hour: <b>{L.submits1h}</b></li><li>Active sign-in sessions: <b>{L.sessions}</b></li>

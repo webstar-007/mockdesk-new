@@ -35,7 +35,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const UPLOAD_DIR = process.env.MOCKDESK_UPLOADS || path.join(ROOT, 'data', 'uploads');
 const IMG_RE = /^\/uploads\/[\w.-]+\.(png|jpe?g|webp|gif)$/i;
 // Pages an institute-level staff member may use. Everything else is for platform admins until it has been scoped.
-const SCOPED = [/^\/(overview|meta|help|context)$/, /^\/users(\.csv)?$/, /^\/users\/\d+(\/(signout|password))?$/, /^\/attempts(\.csv)?$/, /^\/attempts\/\d+$/, /^\/batches(\/|$)/, /^\/announcements(\/|$)/, /^\/students\/import(\/|$)/, /^\/mocks$/, /^\/mocks\/[^/]+$/];
+const SCOPED = [/^\/(overview|meta|help|context|side)$/, /^\/users(\.csv)?$/, /^\/users\/\d+(\/(signout|password))?$/, /^\/attempts(\.csv)?$/, /^\/attempts\/\d+$/, /^\/batches(\/|$)/, /^\/announcements(\/|$)/, /^\/students\/import(\/|$)/, /^\/mocks$/, /^\/mocks\/[^/]+$/];
 export const scopedOk = (method, path) => SCOPED.some((re) => re.test(path)) && (!/^\/mocks/.test(path) || method === 'GET');
 const DAY = 86400000;
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -130,6 +130,17 @@ export function adminRouter({ institutes, ltKey, ltRouter, abuse, v24, tips, ass
   const userRow = (u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role || 'student', status: u.status || 'active', createdAt: u.created_at, lastSeen: u.last_seen || null, targetScore: u.target_score, examDate: u.exam_date, note: u.admin_note || '', perms: u.role === 'editor' ? permsOf(u) : undefined });
 
   // ---------- overview ----------
+  // Small live numbers for the sidebar badges. Institute staff only see their own institute's students.
+  r.get('/side', (req, res) => {
+    const t = now(); const iid = req.iid; const sc = iid == null ? '' : ' AND COALESCE(u.institute_id,1)=?'; const a = iid == null ? [] : [iid];
+    const n = (sql, ...p) => Number(db.prepare(sql).get(...p, ...a)?.c || 0);
+    res.json({
+      online: n(`SELECT COUNT(*) c FROM users u WHERE u.last_seen>? AND COALESCE(u.role,'student')='student'${sc}`, t - 5 * 60000),
+      inTest: n(`SELECT COUNT(*) c FROM attempts at JOIN users u ON u.id=at.user_id WHERE at.status='in_progress' AND at.mock_id!='practice'${sc}`),
+      newToday: n(`SELECT COUNT(*) c FROM users u WHERE u.created_at>? AND COALESCE(u.role,'student')='student'${sc}`, new Date(t - 864e5).toISOString()),
+    });
+  });
+
   r.get('/overview', (req, res) => {
     const t = now();
     const ids = idsOf(req); const mine = (x) => !ids || ids.has(x.userId ?? x.user_id ?? x.id);

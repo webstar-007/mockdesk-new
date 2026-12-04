@@ -71,7 +71,7 @@ export default function Overview() {
           <section className="card nopad"><div style={{ padding: '14px 16px 0' }}><div className="dash-sec-h"><h3>Mocks by popularity</h3><Link to="/admin/mocks" className="small">All mocks</Link></div></div>
             <div style={{ overflowX: 'auto' }}><table className="ad-table"><thead><tr><th>Mock</th><th>Status</th><th className="num">Started</th><th className="num">Finished</th><th className="num">Avg score</th></tr></thead>
               <tbody>{d.popular.slice(0, 6).map((m) => <tr key={m.id} className="click"><td><Link to={`/admin/mocks/${m.id}`}><b>{m.name}</b></Link></td><td><Badge tone={statusTone[m.status]}>{m.status}</Badge></td><td className="num">{m.attempts}</td><td className="num">{m.completed}</td><td className="num">{m.completed ? `${m.avgPct}%` : '–'}</td></tr>)}</tbody></table></div></section>
-          <section className="card"><h3>When students practise</h3><Bars title="Tests started" unit="Starts" data={hrs} every={4} height={90} />
+          <section className="card"><h3>When students practise</h3><Bars title="Tests started" unit="Starts" data={hrs} every={4} height={110} summary={false} empty="Not enough data yet." />
             <p className="small muted" style={{ marginBottom: 0 }}>{Math.max(...d.hours) ? <>Busiest hour: <b>{String(peak).padStart(2, '0')}:00</b>, last 14 days.</> : 'Not enough data yet.'}</p></section>
         </div>
 
